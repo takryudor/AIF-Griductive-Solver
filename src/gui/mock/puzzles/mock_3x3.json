@@ -1,0 +1,283 @@
+{
+  "name": "Mock 3x3 · Easy · Seed 42",
+  "size": 3,
+  "characters": [
+    {
+      "coord": "A1",
+      "name": "Alven",
+      "profession": "Architect",
+      "face": "face_02"
+    },
+    {
+      "coord": "A2",
+      "name": "Avren",
+      "profession": "Clockmaker",
+      "face": "face_08"
+    },
+    {
+      "coord": "A3",
+      "name": "Belia",
+      "profession": "Composer",
+      "face": "face_09"
+    },
+    {
+      "coord": "B1",
+      "name": "Briela",
+      "profession": "Electrician",
+      "face": "face_15"
+    },
+    {
+      "coord": "B2",
+      "name": "Brylen",
+      "profession": "Engineer",
+      "face": "face_16"
+    },
+    {
+      "coord": "B3",
+      "name": "Calira",
+      "profession": "Florist",
+      "face": "face_18"
+    },
+    {
+      "coord": "C1",
+      "name": "Gavren",
+      "profession": "Sculptor",
+      "face": "face_41"
+    },
+    {
+      "coord": "C2",
+      "name": "Jemori",
+      "profession": "Translator",
+      "face": "face_48"
+    },
+    {
+      "coord": "C3",
+      "name": "Mavren",
+      "profession": "Writer",
+      "face": "face_53"
+    }
+  ],
+  "clues": [
+    {
+      "id": "ch-A2",
+      "owner": "A1",
+      "type": "EXACTLY",
+      "text": "Exactly 2 criminals in A1, A2.",
+      "region": [
+        "A1",
+        "A2"
+      ],
+      "params": {
+        "k": 2,
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-B2",
+      "owner": "A2",
+      "type": "AT_LEAST",
+      "text": "At least 2 criminals in A1, B2.",
+      "region": [
+        "A1",
+        "B2"
+      ],
+      "params": {
+        "k": 2,
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-C2",
+      "owner": "B2",
+      "type": "FACT",
+      "text": "C2 is criminal.",
+      "region": [
+        "C2"
+      ],
+      "params": {
+        "coord": "C2",
+        "verdict": "criminal",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-A3",
+      "owner": "C2",
+      "type": "AT_MOST",
+      "text": "At most 1 criminal in A1, A3.",
+      "region": [
+        "A1",
+        "A3"
+      ],
+      "params": {
+        "k": 1,
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-B3",
+      "owner": "A3",
+      "type": "SAME",
+      "text": "A1 and B3 have the same status.",
+      "region": [
+        "A1",
+        "B3"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-C3",
+      "owner": "B3",
+      "type": "DIFFERENT",
+      "text": "A3 and C3 have different statuses.",
+      "region": [
+        "A3",
+        "C3"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "own-B1",
+      "owner": "B1",
+      "type": "FACT",
+      "text": "B1 is criminal.",
+      "region": [
+        "B1"
+      ],
+      "params": {
+        "coord": "B1",
+        "verdict": "criminal",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "own-C1",
+      "owner": "C1",
+      "type": "FACT",
+      "text": "C1 is criminal.",
+      "region": [
+        "C1"
+      ],
+      "params": {
+        "coord": "C1",
+        "verdict": "criminal",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "own-C3",
+      "owner": "C3",
+      "type": "FACT",
+      "text": "C3 is criminal.",
+      "region": [
+        "C3"
+      ],
+      "params": {
+        "coord": "C3",
+        "verdict": "criminal",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ex-row-C3",
+      "owner": "C3",
+      "type": "EXACTLY",
+      "text": "Exactly 2 criminals in row 3.",
+      "region": [
+        "A3",
+        "B3",
+        "C3"
+      ],
+      "params": {
+        "k": 2,
+        "region_kind": "row"
+      }
+    },
+    {
+      "id": "ex-col-C3",
+      "owner": "C3",
+      "type": "AT_LEAST",
+      "text": "At least 2 criminals in column A.",
+      "region": [
+        "A1",
+        "A2",
+        "A3"
+      ],
+      "params": {
+        "k": 2,
+        "region_kind": "column"
+      }
+    },
+    {
+      "id": "ex-nbr-C3",
+      "owner": "C3",
+      "type": "AT_MOST",
+      "text": "At most 3 criminals in neighbors of C3.",
+      "region": [
+        "B2",
+        "B3",
+        "C2"
+      ],
+      "params": {
+        "k": 3,
+        "region_kind": "neighbors"
+      }
+    },
+    {
+      "id": "ex-same-C3",
+      "owner": "C3",
+      "type": "SAME",
+      "text": "A1 and A2 have the same status.",
+      "region": [
+        "A1",
+        "A2"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ex-diff-C3",
+      "owner": "C3",
+      "type": "DIFFERENT",
+      "text": "A1 and A3 have different statuses.",
+      "region": [
+        "A1",
+        "A3"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    }
+  ],
+  "initially_revealed": {
+    "A1": "criminal",
+    "B1": "criminal",
+    "C1": "criminal"
+  },
+  "solution": {
+    "A1": "criminal",
+    "A2": "criminal",
+    "A3": "innocent",
+    "B1": "criminal",
+    "B2": "criminal",
+    "B3": "criminal",
+    "C1": "criminal",
+    "C2": "criminal",
+    "C3": "criminal"
+  },
+  "provable_order": [
+    "A2",
+    "B2",
+    "C2",
+    "A3",
+    "B3",
+    "C3"
+  ],
+  "seed": 42,
+  "difficulty": "easy"
+}

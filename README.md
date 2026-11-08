@@ -114,3 +114,95 @@ pytest -v
 1. **Tuyệt đối không dùng thư viện SAT bên ngoài** (`pysat`, `z3`, `ortools`, `scipy`,...). Thuật toán DPLL và CNF Encoder phải do nhóm tự cài đặt hoàn toàn.
 2. **Tách biệt tri thức ẩn và công khai:** `LogicAgent` (Phase 2) tuyệt đối không được đọc `secret_role` hay manh mối của thẻ còn úp trong `GameEngine`.
 3. **Kê khai Generative AI:** Nếu sử dụng công cụ AI để tham khảo hoặc gợi ý boilerplate, ghi chú lại prompt và cách tự kiểm chứng để tổng hợp vào Phụ lục báo cáo.
+
+
+<!-- BEGIN GRIDUCTIVE GUI -->
+## GUI
+
+Phase 1 now includes a complete PySide6 desktop GUI, a light lux3k theme,
+56 sliced character portraits, and deterministic mock puzzles from 2×2 to 7×7.
+No engine, agent, SAT/DPLL or CNF implementation is used by the GUI.
+
+### Setup and run
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+# Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt -r requirements-dev.txt
+python -m src.gui.app
+# Alternative:
+python main.py
+```
+
+Runtime dependency added: `PySide6>=6.6,<7`; developer dependencies: `pytest`,
+`pytest-qt`. Pre-existing dependencies and documentation were preserved.
+
+The implementation is split into `src/gui/core/`, `mock/`, `services/`, `theme/`,
+`pages/`, `widgets/`, `assets/` and `tools/`; tests are in `tests/gui/`.
+The entry point creates the application; MainWindow handles navigation;
+GameController alone talks to the backend through six public operations on a
+serialized worker. See [GUI implementation and complete handoff](src/gui/README.md).
+
+### Controls and media
+
+Click a card, or use arrows then Enter/Space, to open its popup. C/I choose the
+verdict. Ctrl+O loads; Ctrl+R restarts; Ctrl+H hints; Space steps/pauses; Esc closes
+a popup, resumes pause, clears highlighting, or opens pause in that order.
+Ctrl+M opens pause, F1 opens help, F11 toggles presentation mode,
+Ctrl+Shift+R reloads faces. Buttons support keyboard activation.
+
+Ctrl+Shift+S saves the game page as a timestamped 2× PNG in `screenshots/`.
+Trace Export supports `.txt`/`.json`; rotating logs are in `logs/gui.log`.
+Both runtime output folders are ignored by Git.
+
+The supplied image was separated into 56 transparent 256×256 portraits, in
+7-row × 8-column reading order. See the verified
+[contact sheet](src/gui/assets/faces/_contact_sheet.png) and
+[face workflow/mapping](src/gui/assets/faces/README.md). Edit a manifest file
+mapping or replace a PNG, then choose View → Reload Faces. Rebuild with:
+
+```bash
+python -m src.gui.tools.slice_faces --input src/gui/assets/faces/source/faces_sheet.jpg --mode auto --remove-bg --size 256 --expected 56
+```
+
+### Puzzle JSON and backend handoff
+
+JSON uses `name`, integer `size` 2–7, exactly N² `characters` with unique `coord`,
+`name`, `profession`, optional `face`, structured `clues` and `initially_revealed`.
+Clues carry `id`, `owner`, `type`, `text`, `region`, `params`; count parameters must
+be in 0..region size. Unknown clue types and extra fields are accepted. Regions
+can be rows, columns, eight-neighbors or explicit lists. See the full schema and
+six-method TV3 contract in [src/gui/README.md](src/gui/README.md), plus the shipped
+[3×3](src/gui/mock/puzzles/mock_3x3.json),
+[4×4](src/gui/mock/puzzles/mock_4x4.json),
+[5×5](src/gui/mock/puzzles/mock_5x5.json) examples.
+
+```bash
+python -m src.gui.tools.make_mock_puzzles --seed 42
+QT_QPA_PLATFORM=offscreen pytest tests/gui -q
+QT_QPA_PLATFORM=offscreen python -m src.gui.tools.smoke_gui
+```
+
+The smoke tool exports every page and representative 2×2, 3×3, 5×5, 7×7 games,
+popups and pause surfaces at default/minimum sizes. The GUI is mock-only;
+scripted outcomes are not logical proofs and generated puzzles are not guaranteed
+unique. Two-by-two fixtures may have multiple public clues owned by one card.
+
+### Optional packaging
+
+Install PyInstaller separately (not added to either requirements file), then run:
+
+```bash
+python -m PyInstaller --noconfirm --windowed --name GriductiveSolver --add-data "src/gui/assets:src/gui/assets" --add-data "src/gui/mock/puzzles:src/gui/mock/puzzles" main.py
+```
+
+Use `;` instead of `:` for older Windows PyInstaller versions. Asset lookup uses
+one source/frozen resource helper. Packaging is documented, not built or verified.
+
+### Recent Updates & Enhancements
+- **Verdict Logic Fix**: Replaced mock scripted verdict order with a genuine public knowledge base entailment engine ($KB_t$), ensuring that all logically entailed cards are accepted without premature `NOT_PROVABLE` errors, while strictly rejecting unforced guesses.
+- **Progressive Solvability Guarantee**: Puzzle generator now rigorously tests every puzzle candidate for model uniqueness and step-by-step solvability without guessing from initial cards to completion.
+- **New Dual-Theme System (Light / Dark / System)**: Added soft white/grey Light mode and navy/slate Dark mode with dynamic live stylesheet switching (`Ctrl+Shift+D`), verified WCAG AA >= 4.5:1 contrast compliance, and no pure white surfaces.
+- **Card Clues & Fixed Speed**: Character cards display clues directly beneath portraits across all board densities; auto-solve animation delay is standardized to 250 ms.
+<!-- END GRIDUCTIVE GUI -->

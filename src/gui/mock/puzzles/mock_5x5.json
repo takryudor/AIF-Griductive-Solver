@@ -1,0 +1,639 @@
+{
+  "name": "Mock 5x5 · Hard · Seed 42",
+  "size": 5,
+  "characters": [
+    {
+      "coord": "A1",
+      "name": "Alven",
+      "profession": "Architect",
+      "face": "face_02"
+    },
+    {
+      "coord": "A2",
+      "name": "Ameli",
+      "profession": "Baker",
+      "face": "face_03"
+    },
+    {
+      "coord": "A3",
+      "name": "Asora",
+      "profession": "Chemist",
+      "face": "face_06"
+    },
+    {
+      "coord": "A4",
+      "name": "Avelin",
+      "profession": "Ceramicist",
+      "face": "face_07"
+    },
+    {
+      "coord": "A5",
+      "name": "Avren",
+      "profession": "Clockmaker",
+      "face": "face_08"
+    },
+    {
+      "coord": "B1",
+      "name": "Belia",
+      "profession": "Composer",
+      "face": "face_09"
+    },
+    {
+      "coord": "B2",
+      "name": "Breni",
+      "profession": "Designer",
+      "face": "face_13"
+    },
+    {
+      "coord": "B3",
+      "name": "Brevin",
+      "profession": "Doctor",
+      "face": "face_14"
+    },
+    {
+      "coord": "B4",
+      "name": "Briela",
+      "profession": "Electrician",
+      "face": "face_15"
+    },
+    {
+      "coord": "B5",
+      "name": "Brylen",
+      "profession": "Engineer",
+      "face": "face_16"
+    },
+    {
+      "coord": "C1",
+      "name": "Calira",
+      "profession": "Florist",
+      "face": "face_18"
+    },
+    {
+      "coord": "C2",
+      "name": "Davren",
+      "profession": "Mechanic",
+      "face": "face_27"
+    },
+    {
+      "coord": "C3",
+      "name": "Delia",
+      "profession": "Meteorologist",
+      "face": "face_28"
+    },
+    {
+      "coord": "C4",
+      "name": "Enric",
+      "profession": "Paramedic",
+      "face": "face_33"
+    },
+    {
+      "coord": "C5",
+      "name": "Faelin",
+      "profession": "Photographer",
+      "face": "face_35"
+    },
+    {
+      "coord": "D1",
+      "name": "Fenna",
+      "profession": "Plumber",
+      "face": "face_37"
+    },
+    {
+      "coord": "D2",
+      "name": "Ferin",
+      "profession": "Potter",
+      "face": "face_38"
+    },
+    {
+      "coord": "D3",
+      "name": "Galori",
+      "profession": "Researcher",
+      "face": "face_40"
+    },
+    {
+      "coord": "D4",
+      "name": "Gavren",
+      "profession": "Sculptor",
+      "face": "face_41"
+    },
+    {
+      "coord": "D5",
+      "name": "Helora",
+      "profession": "Shoemaker",
+      "face": "face_44"
+    },
+    {
+      "coord": "E1",
+      "name": "Ivara",
+      "profession": "Teacher",
+      "face": "face_46"
+    },
+    {
+      "coord": "E2",
+      "name": "Jemori",
+      "profession": "Translator",
+      "face": "face_48"
+    },
+    {
+      "coord": "E3",
+      "name": "Kelora",
+      "profession": "Watchmaker",
+      "face": "face_50"
+    },
+    {
+      "coord": "E4",
+      "name": "Mavren",
+      "profession": "Writer",
+      "face": "face_53"
+    },
+    {
+      "coord": "E5",
+      "name": "Melori",
+      "profession": "Zoologist",
+      "face": "face_54"
+    }
+  ],
+  "clues": [
+    {
+      "id": "ch-C1",
+      "owner": "A1",
+      "type": "EXACTLY",
+      "text": "Exactly 1 criminal in A1, C1.",
+      "region": [
+        "A1",
+        "C1"
+      ],
+      "params": {
+        "k": 1,
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-D1",
+      "owner": "C1",
+      "type": "FACT",
+      "text": "D1 is innocent.",
+      "region": [
+        "D1"
+      ],
+      "params": {
+        "coord": "D1",
+        "verdict": "innocent",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-E1",
+      "owner": "D1",
+      "type": "FACT",
+      "text": "E1 is innocent.",
+      "region": [
+        "E1"
+      ],
+      "params": {
+        "coord": "E1",
+        "verdict": "innocent",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-A2",
+      "owner": "E1",
+      "type": "FACT",
+      "text": "A2 is innocent.",
+      "region": [
+        "A2"
+      ],
+      "params": {
+        "coord": "A2",
+        "verdict": "innocent",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-B2",
+      "owner": "A2",
+      "type": "FACT",
+      "text": "B2 is innocent.",
+      "region": [
+        "B2"
+      ],
+      "params": {
+        "coord": "B2",
+        "verdict": "innocent",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-C2",
+      "owner": "B2",
+      "type": "AT_LEAST",
+      "text": "At least 1 criminal in A1, C2.",
+      "region": [
+        "A1",
+        "C2"
+      ],
+      "params": {
+        "k": 1,
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-D2",
+      "owner": "C2",
+      "type": "AT_MOST",
+      "text": "At most 1 criminal in C1, D2.",
+      "region": [
+        "C1",
+        "D2"
+      ],
+      "params": {
+        "k": 1,
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-E2",
+      "owner": "D2",
+      "type": "SAME",
+      "text": "C1 and E2 have the same status.",
+      "region": [
+        "C1",
+        "E2"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-A3",
+      "owner": "E2",
+      "type": "DIFFERENT",
+      "text": "A1 and A3 have different statuses.",
+      "region": [
+        "A1",
+        "A3"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-B3",
+      "owner": "A3",
+      "type": "SAME",
+      "text": "C1 and B3 have the same status.",
+      "region": [
+        "C1",
+        "B3"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-C3",
+      "owner": "B3",
+      "type": "DIFFERENT",
+      "text": "C1 and C3 have different statuses.",
+      "region": [
+        "C1",
+        "C3"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-D3",
+      "owner": "C3",
+      "type": "FACT",
+      "text": "D3 is criminal.",
+      "region": [
+        "D3"
+      ],
+      "params": {
+        "coord": "D3",
+        "verdict": "criminal",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-E3",
+      "owner": "D3",
+      "type": "EXACTLY",
+      "text": "Exactly 3 criminals in row 3.",
+      "region": [
+        "A3",
+        "B3",
+        "C3",
+        "D3",
+        "E3"
+      ],
+      "params": {
+        "k": 3,
+        "region_kind": "row"
+      }
+    },
+    {
+      "id": "ch-A4",
+      "owner": "E3",
+      "type": "AT_LEAST",
+      "text": "At least 1 criminal in A1, A4.",
+      "region": [
+        "A1",
+        "A4"
+      ],
+      "params": {
+        "k": 1,
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-B4",
+      "owner": "A4",
+      "type": "FACT",
+      "text": "B4 is criminal.",
+      "region": [
+        "B4"
+      ],
+      "params": {
+        "coord": "B4",
+        "verdict": "criminal",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-C4",
+      "owner": "B4",
+      "type": "SAME",
+      "text": "C1 and C4 have the same status.",
+      "region": [
+        "C1",
+        "C4"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-D4",
+      "owner": "C4",
+      "type": "DIFFERENT",
+      "text": "C1 and D4 have different statuses.",
+      "region": [
+        "C1",
+        "D4"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-E4",
+      "owner": "D4",
+      "type": "FACT",
+      "text": "E4 is innocent.",
+      "region": [
+        "E4"
+      ],
+      "params": {
+        "coord": "E4",
+        "verdict": "innocent",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-A5",
+      "owner": "E4",
+      "type": "EXACTLY",
+      "text": "Exactly 2 criminals in column A.",
+      "region": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5"
+      ],
+      "params": {
+        "k": 2,
+        "region_kind": "column"
+      }
+    },
+    {
+      "id": "ch-B5",
+      "owner": "A5",
+      "type": "FACT",
+      "text": "B5 is innocent.",
+      "region": [
+        "B5"
+      ],
+      "params": {
+        "coord": "B5",
+        "verdict": "innocent",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-C5",
+      "owner": "B5",
+      "type": "AT_MOST",
+      "text": "At most 1 criminal in C1, C5.",
+      "region": [
+        "C1",
+        "C5"
+      ],
+      "params": {
+        "k": 1,
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-D5",
+      "owner": "C5",
+      "type": "SAME",
+      "text": "C1 and D5 have the same status.",
+      "region": [
+        "C1",
+        "D5"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ch-E5",
+      "owner": "D5",
+      "type": "DIFFERENT",
+      "text": "A1 and E5 have different statuses.",
+      "region": [
+        "A1",
+        "E5"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "own-B1",
+      "owner": "B1",
+      "type": "FACT",
+      "text": "B1 is innocent.",
+      "region": [
+        "B1"
+      ],
+      "params": {
+        "coord": "B1",
+        "verdict": "innocent",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "own-E5",
+      "owner": "E5",
+      "type": "FACT",
+      "text": "E5 is criminal.",
+      "region": [
+        "E5"
+      ],
+      "params": {
+        "coord": "E5",
+        "verdict": "criminal",
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ex-nbr-E5",
+      "owner": "E5",
+      "type": "AT_MOST",
+      "text": "At most 1 criminal in neighbors of E5.",
+      "region": [
+        "D4",
+        "D5",
+        "E4"
+      ],
+      "params": {
+        "k": 1,
+        "region_kind": "neighbors"
+      }
+    },
+    {
+      "id": "ex-same-E5",
+      "owner": "E5",
+      "type": "SAME",
+      "text": "A3 and A4 have the same status.",
+      "region": [
+        "A3",
+        "A4"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ex-diff-E5",
+      "owner": "E5",
+      "type": "DIFFERENT",
+      "text": "A3 and A1 have different statuses.",
+      "region": [
+        "A3",
+        "A1"
+      ],
+      "params": {
+        "region_kind": "list"
+      }
+    },
+    {
+      "id": "ex-row-E5",
+      "owner": "E5",
+      "type": "EXACTLY",
+      "text": "Exactly 1 criminal in row 1.",
+      "region": [
+        "A1",
+        "B1",
+        "C1",
+        "D1",
+        "E1"
+      ],
+      "params": {
+        "k": 1,
+        "region_kind": "row"
+      }
+    },
+    {
+      "id": "ex-col-E5",
+      "owner": "E5",
+      "type": "AT_LEAST",
+      "text": "At least 2 criminals in column A.",
+      "region": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5"
+      ],
+      "params": {
+        "k": 2,
+        "region_kind": "column"
+      }
+    }
+  ],
+  "initially_revealed": {
+    "A1": "innocent",
+    "B1": "innocent"
+  },
+  "solution": {
+    "A1": "innocent",
+    "A2": "innocent",
+    "A3": "criminal",
+    "A4": "criminal",
+    "A5": "innocent",
+    "B1": "innocent",
+    "B2": "innocent",
+    "B3": "criminal",
+    "B4": "criminal",
+    "B5": "innocent",
+    "C1": "criminal",
+    "C2": "criminal",
+    "C3": "innocent",
+    "C4": "criminal",
+    "C5": "innocent",
+    "D1": "innocent",
+    "D2": "innocent",
+    "D3": "criminal",
+    "D4": "innocent",
+    "D5": "criminal",
+    "E1": "innocent",
+    "E2": "criminal",
+    "E3": "innocent",
+    "E4": "innocent",
+    "E5": "criminal"
+  },
+  "provable_order": [
+    "C1",
+    "D1",
+    "E1",
+    "A2",
+    "B2",
+    "C2",
+    "D2",
+    "E2",
+    "A3",
+    "B3",
+    "C3",
+    "D3",
+    "E3",
+    "A4",
+    "B4",
+    "C4",
+    "D4",
+    "E4",
+    "A5",
+    "B5",
+    "C5",
+    "D5",
+    "E5"
+  ],
+  "seed": 42,
+  "difficulty": "hard"
+}

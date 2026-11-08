@@ -1,24 +1,34 @@
-"""Griductive GUI Application (Phase 1 - TV4: Võ Nguyễn Việt Hoàng).
-
-Phase 1: Xây dựng khung giao diện cơ bản (lưới NxN, tọa độ A/B/C - 1/2/3,
-hiển thị thẻ Úp/Mở, bảng danh sách manh mối và nút điều khiển cơ bản).
-"""
-
+"""Launch with python -m src.gui.app or python main.py from the repository root."""
 from __future__ import annotations
+import sys
+from PySide6.QtGui import QColor, QFontDatabase, QPalette
+from PySide6.QtWidgets import QApplication
+from .main_window import MainWindow
+from .services.logging_setup import configure_logging, install_exception_hook
+from .theme import THEME
 
+class GriductiveApp(MainWindow):
+    """Public application window; inject a GameBackend for Phase 2 integration."""
 
-class GriductiveApp:
-    """Cửa sổ ứng dụng đồ họa cho trò chơi Griductive."""
-
-    def __init__(self) -> None:
-        raise NotImplementedError("TODO (TV4 - Phase 1): Initialize GUI layout")
-
-    def run(self) -> None:
-        """Khởi chạy vòng lặp giao diện."""
-        raise NotImplementedError("TODO (TV4 - Phase 1): Start GUI mainloop")
-
+def main() -> int:
+    configure_logging()
+    application = QApplication.instance() or QApplication(sys.argv)
+    application.setApplicationName("Griductive Solver")
+    application.setOrganizationName("CSC14003")
+    application.setStyle("Fusion")
+    application.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont))
+    palette = application.palette()
+    roles = ((QPalette.ColorRole.Window, THEME.background), (QPalette.ColorRole.WindowText, THEME.text),
+             (QPalette.ColorRole.Base, THEME.panel), (QPalette.ColorRole.Text, THEME.text),
+             (QPalette.ColorRole.Button, THEME.primary), (QPalette.ColorRole.ButtonText, THEME.panel),
+             (QPalette.ColorRole.Highlight, THEME.innocent), (QPalette.ColorRole.HighlightedText, THEME.text))
+    for role, value in roles:
+        palette.setColor(role, QColor(value))
+    application.setPalette(palette)
+    install_exception_hook()
+    window = GriductiveApp()
+    window.show()
+    return application.exec()
 
 if __name__ == "__main__":
-    app = GriductiveApp()
-    app.run()
-
+    raise SystemExit(main())
