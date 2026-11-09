@@ -105,10 +105,10 @@ Viết các test case dùng `pytest` tự động quét mọi file trong `data/p
 
 ### 4. Checklist hoàn thành Phase 1
 
-- [ ] **MỐC KHẨN CẤP:** Chốt xong chuẩn JSON Schema và tạo 1 file puzzle $3\times3$ mẫu gửi cả nhóm (Hạn chót: **Thứ Ba, 09/11**).
-- [ ] Tạo xong tối thiểu **5 puzzle $3\times3$** đạt chuẩn giải tay không đoán (lưu tại `data/puzzles/3x3/`).
-- [ ] Tạo xong tối thiểu **5 puzzle $4\times4$** đạt chuẩn giải tay không đoán (lưu tại `data/puzzles/4x4/`).
-- [ ] Đảm bảo tất cả các puzzle đều có đáp án đúng với mọi manh mối (verify bằng tay trong Phase 1, sẽ verify tự động bằng Uniqueness Check trong Phase 2).
-- [ ] Hoàn thiện `tests/test_puzzle_schema.py` kiểm tra toàn bộ cú pháp, tham số, tọa độ và chạy `pytest` pass 100%.
-- [ ] Kiểm tra và duy trì `requirements.txt` sạch sẽ, cài đặt được trên môi trường ảo mới.
-- [ ] Tạo Pull Request từ `feature/qa-experiments` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.
+- [x] **MỐC KHẨN CẤP:** Chốt xong chuẩn JSON Schema và tạo 1 file puzzle $3\times3$ mẫu gửi cả nhóm (Hạn chót: **Thứ Ba, 09/11**).
+- [x] Tạo xong tối thiểu **5 puzzle $3\times3$** đạt chuẩn giải tay không đoán (lưu tại `data/puzzles/3x3/`).
+- [x] Tạo xong tối thiểu **5 puzzle $4\times4$** đạt chuẩn giải tay không đoán (lưu tại `data/puzzles/4x4/`).
+- [x] Đảm bảo tất cả các puzzle đều có đáp án đúng với mọi manh mối (verify bằng tay trong Phase 1, sẽ verify tự động bằng Uniqueness Check trong Phase 2).
+- [x] Hoàn thiện `tests/test_puzzle_schema.py` kiểm tra toàn bộ cú pháp, tham số, tọa độ và chạy `pytest` pass 100%.
+- [x] Kiểm tra và duy trì `requirements.txt` sạch sẽ, cài đặt được trên môi trường ảo mới.
+- [x] Tạo Pull Request từ `feature/qa-experiments` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.

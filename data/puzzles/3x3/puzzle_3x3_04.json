@@ -1,0 +1,155 @@
+{
+  "puzzle_id": "puzzle_3x3_04",
+  "size": 3,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Amber",
+      "role": "Photographer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "ROW",
+          "region_value": 1
+        },
+        "description": "Hàng 1 có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Brian",
+      "role": "Carpenter",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "COL",
+          "region_value": "B"
+        },
+        "description": "Cột B có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Catherine",
+      "role": "Pharmacist",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_C1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 3,
+          "region_type": "EXPLICIT",
+          "region_value": ["A1", "B2", "C3"]
+        },
+        "description": "Đường chéo gồm A1, B2, C3 có đúng 3 Tội phạm."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "Daniel",
+      "role": "Electrician",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A2",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": ["A2", "C2"]
+        },
+        "description": "A2 và C2 có thân phận khác nhau."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Eleanor",
+      "role": "Professor",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B2",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "ROW",
+          "region_value": 2
+        },
+        "description": "Hàng 2 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Frank",
+      "role": "Plumber",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C2",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "COL",
+          "region_value": "C"
+        },
+        "description": "Cột C có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "Gloria",
+      "role": "Optician",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "COL",
+          "region_value": "A"
+        },
+        "description": "Cột A có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Henry",
+      "role": "Gardener",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "ROW",
+          "region_value": 3
+        },
+        "description": "Hàng 3 có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Isabel",
+      "role": "Veterinarian",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C3",
+        "type": "SAME",
+        "params": {
+          "targets": ["C3", "B2"]
+        },
+        "description": "C3 và B2 có cùng thân phận."
+      }
+    }
+  ]
+}
