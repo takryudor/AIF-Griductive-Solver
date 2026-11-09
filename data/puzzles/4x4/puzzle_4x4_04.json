@@ -1,0 +1,264 @@
+{
+  "puzzle_id": "puzzle_4x4_04",
+  "size": 4,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Anselm",
+      "role": "Architect",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_A1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "COL",
+          "region_value": "A"
+        },
+        "description": "Cột A có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Bartholomew",
+      "role": "Baker",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_B1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "ROW",
+          "region_value": 1
+        },
+        "description": "Hàng 1 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Constance",
+      "role": "Chemist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C1",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": ["C1", "C2"]
+        },
+        "description": "C1 và C2 có thân phận khác nhau."
+      }
+    },
+    {
+      "coord": "D1",
+      "name": "Dante",
+      "role": "Draper",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D1",
+        "type": "SAME",
+        "params": {
+          "targets": ["D1", "D2"]
+        },
+        "description": "D1 và D2 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "Evangeline",
+      "role": "Engraver",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A2",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "ROW",
+          "region_value": 2
+        },
+        "description": "Hàng 2 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Barnaby",
+      "role": "Falconer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B2",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": ["B2", "B3"]
+        },
+        "description": "B2 và B3 có thân phận khác nhau."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Guinevere",
+      "role": "Goldsmith",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C2",
+        "type": "FACT",
+        "params": {
+          "target": "A2",
+          "status": "INNOCENT"
+        },
+        "description": "A2 là Vô tội."
+      }
+    },
+    {
+      "coord": "D2",
+      "name": "Horatio",
+      "role": "Haberdasher",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D2",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "COL",
+          "region_value": "D"
+        },
+        "description": "Cột D có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "Isolde",
+      "role": "Innkeeper",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A3",
+        "type": "FACT",
+        "params": {
+          "target": "B3",
+          "status": "INNOCENT"
+        },
+        "description": "B3 là Vô tội."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Jasper",
+      "role": "Joiner",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "ROW",
+          "region_value": 3
+        },
+        "description": "Hàng 3 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Keziah",
+      "role": "Knitter",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "COL",
+          "region_value": "C"
+        },
+        "description": "Cột C có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "D3",
+      "name": "Leopold",
+      "role": "Locksmith",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D3",
+        "type": "SAME",
+        "params": {
+          "targets": ["D3", "D4"]
+        },
+        "description": "D3 và D4 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "A4",
+      "name": "Morrigan",
+      "role": "Miller",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A4",
+        "type": "SAME",
+        "params": {
+          "targets": ["A4", "B4"]
+        },
+        "description": "A4 và B4 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "B4",
+      "name": "Nicholas",
+      "role": "Netmaker",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B4",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "COL",
+          "region_value": "B"
+        },
+        "description": "Cột B có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "C4",
+      "name": "Ophelia",
+      "role": "Ostler",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C4",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "ROW",
+          "region_value": 4
+        },
+        "description": "Hàng 4 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "D4",
+      "name": "Percival",
+      "role": "Potter",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D4",
+        "type": "SAME",
+        "params": {
+          "targets": ["D4", "C4"]
+        },
+        "description": "D4 và C4 có cùng thân phận."
+      }
+    }
+  ]
+}

@@ -1,0 +1,154 @@
+{
+  "puzzle_id": "puzzle_3x3_03",
+  "size": 3,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Alexander",
+      "role": "Architect",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "COL",
+          "region_value": "A"
+        },
+        "description": "Cột A có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Barnaby",
+      "role": "Tailor",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_B1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 0,
+          "region_type": "ROW",
+          "region_value": 1
+        },
+        "description": "Hàng 1 không có Tội phạm nào."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Clara",
+      "role": "Chemist",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C1",
+        "type": "SAME",
+        "params": {
+          "targets": ["A1", "C1"]
+        },
+        "description": "A1 và C1 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "David",
+      "role": "Sculptor",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A2",
+        "type": "AT_MOST",
+        "params": {
+          "count": 1,
+          "region_type": "NEIGHBORS",
+          "region_value": "A1"
+        },
+        "description": "Các láng giềng kề của A1 có nhiều nhất 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Emily",
+      "role": "Historian",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B2",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": ["B2", "C2"]
+        },
+        "description": "B2 và C2 có thân phận khác nhau."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Felix",
+      "role": "Botanist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C2",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "COL",
+          "region_value": "C"
+        },
+        "description": "Cột C có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "Grace",
+      "role": "Geologist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A3",
+        "type": "FACT",
+        "params": {
+          "target": "C3",
+          "status": "INNOCENT"
+        },
+        "description": "C3 là Vô tội."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Hugo",
+      "role": "Journalist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "COL",
+          "region_value": "B"
+        },
+        "description": "Cột B có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Iris",
+      "role": "Astronomer",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "ROW",
+          "region_value": 3
+        },
+        "description": "Hàng 3 có đúng 2 Tội phạm."
+      }
+    }
+  ]
+}
