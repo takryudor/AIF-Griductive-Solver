@@ -36,7 +36,6 @@ class GamePage(QWidget):
         self.faces, self.settings = faces, settings
         self.setObjectName("gamePage")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.setStyleSheet(f"QWidget#gamePage {{background:{THEME.background};}}")
         self.state: PublicState | None = None
         self.popover: CharacterPopover | None = None
         self._busy = False
@@ -49,6 +48,7 @@ class GamePage(QWidget):
         self.paused_overlay = PauseMenu(self)
         self.busy_overlay = BusyOverlay(self)
         self._wire_views()
+        self.update_theme()
         self.apply_settings()
 
     def _build_workspace(self, layout: QVBoxLayout) -> None:
@@ -57,9 +57,9 @@ class GamePage(QWidget):
         body.setSpacing(18)
         board_column = QVBoxLayout()
         board_column.setSpacing(5)
-        heading = QLabel(UI.investigation, self)
-        heading.setStyleSheet(f"font-size:15px;font-weight:700;color:{THEME.menu_title};")
-        board_column.addWidget(heading)
+        self._heading = QLabel(UI.investigation, self)
+        self._heading.setObjectName("investigationHeading")
+        board_column.addWidget(self._heading)
         self.board = BoardWidget(self.faces, self.settings, self)
         board_column.addWidget(self.board, 1)
         body.addLayout(board_column, 1)
@@ -67,7 +67,6 @@ class GamePage(QWidget):
         self.side_panel.setObjectName("investigationNotes")
         self.side_panel.setMinimumWidth(285)
         self.side_panel.setMaximumWidth(325)
-        self.side_panel.setStyleSheet(f"QFrame#investigationNotes {{background:{THEME.panel};border:1px solid {THEME.border};border-radius:10px;}}")
         notes = QVBoxLayout(self.side_panel)
         notes.setContentsMargins(14, 14, 14, 14)
         notes.setSpacing(13)
@@ -176,10 +175,19 @@ class GamePage(QWidget):
         self.paused_overlay.hide()
 
     def apply_settings(self) -> None:
+        self.update_theme()
         self.toolbar.apply_settings()
         self.board.apply_settings()
         self.clues.apply_settings(bool(self.settings.get("tooltips", True)))
         self.close_popover()
+
+    def update_theme(self) -> None:
+        """Re-apply all inline theme colors after a theme switch."""
+        self.setStyleSheet(f"QWidget#gamePage {{background:{THEME.window};}}")
+        self.side_panel.setStyleSheet(
+            f"QFrame#investigationNotes {{background:{THEME.panel};border:1px solid {THEME.border};border-radius:10px;}}"
+        )
+        self.clues.update_theme()
 
     def set_presentation(self, enabled: bool) -> None:
         self.toolbar.set_presentation(enabled)

@@ -20,7 +20,7 @@ class _ClueRow(QWidget):
         owner = QLabel(f"[{clue.owner}]", self)
         owner.setStyleSheet(f"color:{THEME.owner};font-weight:700;")
         chip = QLabel(clue.type, self)
-        chip.setStyleSheet(f"background:{THEME.background};color:{THEME.secondary};border-radius:3px;padding:2px 5px;font-size:9px;")
+        chip.setStyleSheet(f"background:{THEME.background};color:{THEME.secondary};border:none;border-radius:3px;padding:2px 5px;font-size:9px;")
         header.addWidget(owner)
         header.addWidget(chip)
         header.addStretch()
@@ -61,7 +61,7 @@ class CluePanel(QFrame):
         self.list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list_widget.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.list_widget.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.list_widget.setStyleSheet(f"QListWidget {{background:{THEME.panel};border:1px solid {THEME.border};border-radius:6px;}} QListWidget::item {{padding:0;border-bottom:1px solid {THEME.border};}} QListWidget::item:selected {{background:{THEME.background};color:{THEME.text};}}")
+        self.list_widget.setStyleSheet(f"QListWidget {{background:{THEME.panel};border:none;}} QListWidget::item {{padding:0;border-bottom:1px solid {THEME.border};}} QListWidget::item:selected {{background:{THEME.background};color:{THEME.text};}}")
         self.list_widget.viewport().installEventFilter(self)
         self.list_widget.itemClicked.connect(self._item_activated)
         self.list_widget.itemActivated.connect(self._item_activated)
@@ -133,6 +133,16 @@ class CluePanel(QFrame):
         self._tooltips = tooltips
         for clue_id, item in self._items.items():
             item.setToolTip(self._clues[clue_id].text if tooltips else "")
+
+    def update_theme(self) -> None:
+        """Re-apply list widget and help label colors after a theme switch."""
+        self.list_widget.setStyleSheet(
+            f"QListWidget {{background:{THEME.panel};border:none;}} "
+            f"QListWidget::item {{padding:0;border-bottom:1px solid {THEME.border};}} "
+            f"QListWidget::item:selected {{background:{THEME.background};color:{THEME.text};}}"
+        )
+        # Rebuild all rows so chip / owner colors update
+        self.render_clues(list(self._clues.values()))
 
     def _item_activated(self, item: QListWidgetItem) -> None:
         self.activate_clue(item.data(Qt.ItemDataRole.UserRole))

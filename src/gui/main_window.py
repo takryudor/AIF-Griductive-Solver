@@ -587,6 +587,7 @@ class MainWindow(QMainWindow):
         if theme_changed:
             self.faces.clear_scaled()
         self.setStyleSheet(build_stylesheet(active_theme, font_scale=str(self.preferences.get("font_scale", "normal"))))
+        self.game.update_theme()
         self.game.apply_settings()
         for scale, action in self._font_actions.items():
             action.setChecked(self.settings.get("font_scale", "normal") == scale)

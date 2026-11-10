@@ -18,6 +18,7 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     return f"""
     QWidget {{ color: {p.text}; font-size: {font}px; }}
     QMainWindow, QWidget#central, QStackedWidget {{ background: {p.window}; }}
+    QWidget#gamePage {{ background: {p.window}; }}
     QWidget#homePage {{ background: {home_gradient}; }}
     QFrame#panel, QFrame#toolbar, QFrame#boardPanel, QFrame#cluePanel, QFrame#tracePanel {{
         background: {p.panel}; border: 1px solid {p.border}; border-radius: 12px;

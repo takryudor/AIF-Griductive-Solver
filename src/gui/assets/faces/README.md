@@ -1,20 +1,20 @@
 # Face assets
 
-Detected layout: **automatic projection: 7 rows × 8 columns**, numbered left-to-right, top-to-bottom. Every portrait is 256 × 256 RGBA, with 12% square framing padding and no distortion. The supplied sheet already cuts a few outer sleeves at its left/right edges; the portraits preserve its artwork.
+The active portraits were extracted from the supplied **green-background attachment**, in its original **7 rows × 8 columns** order. All 56 files are **256 × 256 RGBA PNGs** with transparent backgrounds, centered without stretching and with 12% framing padding. Existing face IDs, filenames, character names, and manifest mappings are unchanged.
 
-The untouched original is `source/faces_sheet.jpg` (901 × 1200). Its SHA-256 is `1d92742fa3359dd58048c39883304417f43b4a9c864f133df7188a5bda8691d9`. The seven ink bands are approximately y=73–192, 224–348, 377–503, 529–660, 696–817, 844–973, and 1002–1129. Horizontal pitch is approximately 116 px; automatic mode refines separators per row to retain wide sleeves. A constant 1 px gray scanner line at x=900 is trimmed from the working copy only. The pale bottom watermark is excluded by the foreground contrast threshold.
+The attachment was processed with the built-in imagegen background-extraction tool because its original bytes were not available on disk. This is an AI-assisted extraction, so small illustration details can differ from the attachment. The cleaned working sheet is `source/faces_sheet_extracted.png`; `source/faces_sheet_extracted_bounds.json` records each portrait's tight bounds in row order.
 
-Background removal: **on**. The source has a solid white background. Flooding removes only edge-connected pixels within 32 RGB levels of that background; enclosed white facial and clothing details remain opaque. Foreground detection requires an 80-level background difference and does not recolor retained pixels.
+Cleanup uses a 90% alpha threshold, a 1 px opening and inward edge cleanup to remove extraction speckles, and a **0.35 px alpha feather** at sheet resolution. RGB channels are neutral grayscale throughout, so no green or other color spill can remain, including in partly transparent edges. White faces and clothing remain opaque. The feather is applied only to transparency, keeping facial details crisp.
 
-## Rebuild
+`_contact_sheet.png` previews every final portrait with its existing ID and character name. Choose **View → Reload Faces** (`Ctrl+Shift+R`) in the running app to load the replacements.
 
-```bash
-python -m src.gui.tools.slice_faces --input src/gui/assets/faces/source/faces_sheet.jpg --mode auto --remove-bg --size 256 --expected 56
-```
+## Sources and extraction
 
-The command is idempotent and writes all portraits, `manifest.json`, this README, and `_contact_sheet.png`. View the contact sheet after replacing a source. An unexpected detected count aborts before writing output; no faces are padded or discarded.
+`source/faces_sheet.jpg` is the untouched legacy white-background source (901 × 1200), SHA-256 `1d92742fa3359dd58048c39883304417f43b4a9c864f133df7188a5bda8691d9`. It is retained for reference. Running the old `slice_faces --input .../faces_sheet.jpg` command restores the old white-sheet extraction, so it should not be used to rebuild the active portraits.
 
-For a truly uniform replacement sheet, use `--rows R --cols C --margin M --gutter G`; `--margin left,top,right,bottom` supports asymmetric borders. Grid mode validates nonempty cells. Automatic mode uses background projections, consensus columns, and local whitespace valleys. Tiny isolated marks shorter than 2% of the image height are treated as noise.
+The imagegen prompt requested background extraction from the original green attachment: exactly 56 busts in the same order, preserve faces/clothing/poses/accessories, remove the green background and enclosed green gaps, retain opaque white details, use actual transparency and very slight feathering, suppress color spill, and avoid dots, halos, labels, or added artwork. Deterministic alpha cleanup removed the remaining extraction speckles before cropping.
+
+To recrop one portrait from the cleaned transparent source, use its recorded bounds, add 4 px on each side, center it on a transparent square whose side is `ceil(max(padded_width, padded_height) * 1.12)`, then resize to 256 × 256. Preserve the existing alpha channel; do not flood-fill white pixels. Edge portraits retain only artwork available in the attachment/extraction.
 
 ## Replace or remap
 
