@@ -1,4 +1,4 @@
-"""Launch with python -m src.gui.app or python main.py from the repository root."""
+"""Launch with python -m src.gui.app from the repository root."""
 from __future__ import annotations
 import sys
 from PySide6.QtGui import QColor, QFontDatabase, QPalette

@@ -62,7 +62,6 @@ class CardWidget(QWidget):
         else:
             self.card_clue.setText(UI.clue_hidden)
             self.card_clue.setToolTip(UI.clue_hidden if self.settings.get("tooltips", True) else "")
-        self.card_clue.setVisible(True)
         color = THEME.secondary_for(self.cell.status)
         font_size = 7 if self.tier == "compact" or self.height() < 80 else (8 if self.tier == "medium" or self.height() < 130 else 9)
         self.card_clue.setStyleSheet(f"color:{color};font-size:{font_size}px;background:transparent;border:none;")
@@ -80,15 +79,20 @@ class CardWidget(QWidget):
         w, h = self.width(), self.height()
         if w <= 0 or h <= 0:
             return
-        clue_y = int(h * 0.52)
-        if clue_y <= h // 2:
-            clue_y = (h // 2) + 1
-        clue_h = max(10, int(h * 0.22))
-        if clue_y + clue_h >= h:
-            clue_h = h - clue_y - 2
-        clue_w = max(10, w - 4)
-        clue_x = 2
-        self.card_clue.setGeometry(clue_x, clue_y, clue_w, max(8, clue_h))
+        if self.tier == "medium":
+            face_size = max(20, min(64, h - 59, int(w * .38)))
+            name_y = max(16, 17 + (face_size - 28) // 2)
+            clue_y = max(17 + face_size, name_y + 26) + 2
+            badge_height = 19
+        else:
+            compact = self.tier == "compact"
+            face_size = max(17, min(44 if compact else 96, h - (44 if compact else 108), w - 25))
+            name_y = (6 if compact else 12) + face_size + (1 if compact else 2)
+            clue_y = name_y + (12 if compact else 34) + 2
+            badge_height = 15 if compact else 21
+        clue_h = h - badge_height - 10 - clue_y
+        self.card_clue.setVisible(clue_h >= 10)
+        self.card_clue.setGeometry(8, clue_y, max(1, w - 16), max(1, clue_h))
 
     def update_cell(self, cell: CellView) -> None:
         revealed = self.cell.status == "hidden" and cell.status != "hidden"
@@ -186,9 +190,9 @@ class CardWidget(QWidget):
         return font
 
     def _text(self, painter: QPainter, text: str, rect: QRectF, points: float,
-              bold: bool = False, color: str = THEME.text, center: bool = True) -> None:
+              bold: bool = False, color: str | None = None, center: bool = True) -> None:
         painter.setFont(self._font(points, bold))
-        painter.setPen(QColor(color))
+        painter.setPen(QColor(color if color is not None else THEME.text))
         text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(rect.width()))
         alignment = Qt.AlignmentFlag.AlignVCenter
         alignment |= Qt.AlignmentFlag.AlignHCenter if center else Qt.AlignmentFlag.AlignLeft
@@ -216,7 +220,6 @@ class CardWidget(QWidget):
         if not compact:
             self._text(painter, self.cell.profession, QRectF(8, name_y + 18, width - 16, 16),
                        8, color=THEME.secondary_for(self.cell.status))
-            self._paint_preview(painter, name_y + 33, height - badge_height - 7)
         self._paint_badge(painter, badge_height)
         if compact and self.cell.clue and self.cell.status != "hidden":
             self._text(painter, "≡", QRectF(width - 18, 5, 12, 13), 9, True, THEME.primary)
@@ -233,11 +236,7 @@ class CardWidget(QWidget):
                    8.2 if height < 110 else 9.5, True, center=False)
         self._text(painter, self.cell.profession, QRectF(left, name_y + 15, width - left - 7, 11),
                    6.7 if height < 110 else 7.3, color=THEME.secondary_for(self.cell.status), center=False)
-        self._paint_preview(painter, height - 40, height - 26)
         self._paint_badge(painter, 19)
-
-    def _paint_preview(self, painter: QPainter, top: float, bottom: float) -> None:
-        pass
 
     def _paint_badge(self, painter: QPainter, height: int) -> None:
         _, _, background, foreground = THEME.card(self.cell.status)

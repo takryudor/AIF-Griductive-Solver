@@ -1,9 +1,9 @@
 """Seeded, progressively solvable, no-guess puzzle generator for CSC14003 GUI."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from random import Random
-from typing import Any, Mapping
+from typing import Any
 
 from ..core.coords import (
     all_cells,
@@ -32,23 +32,31 @@ class MockPuzzle:
     clues: tuple[ClueView, ...]
     solution: dict[str, Verdict]
     initially_revealed: dict[str, Verdict]
-    provable_order: tuple[str, ...]
     seed: int = 42
     difficulty: str = "easy"
 
     def to_dict(self) -> dict[str, Any]:
-        """Return detached, JSON-compatible fixture data, including mock extras."""
-        return puzzle_to_dict(self)
-
-
-def coordinates(size: int) -> list[str]:
-    """Return canonical coordinates in column-major order."""
-    return all_cells(size)
-
-
-def evaluate(clue: ClueView, solution: Mapping[str, Verdict]) -> bool:
-    """Evaluate clue truth under solution assignment."""
-    return evaluate_clue(clue, solution)
+        """Serialize one clue per cell using the standard TV5 puzzle structure."""
+        clues = {clue.owner: clue for clue in self.clues}
+        cells = []
+        for cell in self.characters:
+            clue = clues[cell.coord]
+            if clue.type == "FACT":
+                params = {"target": clue.params["coord"], "status": clue.params["verdict"].upper()}
+            elif clue.type in ("SAME", "DIFFERENT"):
+                params = {"targets": list(clue.region)}
+            else:
+                params = {"count": clue.params["k"], "region_type": "EXPLICIT",
+                          "region_value": list(clue.region)}
+            cells.append({
+                "coord": cell.coord, "name": cell.name, "role": cell.profession,
+                "face": cell.face_id, "secret_role": self.solution[cell.coord].upper(),
+                "is_revealed_initially": cell.coord in self.initially_revealed,
+                "clue": {"id": clue.id, "type": clue.type, "params": params,
+                         "description": clue.text},
+            })
+        return {"puzzle_id": self.name, "size": self.size, "cells": cells,
+                "seed": self.seed, "difficulty": self.difficulty}
 
 
 def _generate_candidate(size: int, seed: int, difficulty: str) -> MockPuzzle | None:
@@ -253,44 +261,6 @@ def _generate_candidate(size: int, seed: int, difficulty: str) -> MockPuzzle | N
             used_types.add("FACT")
             used_regions.add("list")
 
-    # Add extra true clues on the LAST cell of hidden_coords (revealed only at the very end!)
-    # to guarantee all 6 clue types and 4 region kinds exist without spoiling early steps
-    last_owner = hidden_coords[-1]
-    groups = [
-        [coord for coord, verdict in solution.items() if verdict == status]
-        for status in ("criminal", "innocent")
-    ]
-    same_pair = next(group[:2] for group in groups if len(group) >= 2)
-    diff_pair = [groups[0][0], groups[1][0]]
-    row_num = rng.randint(1, size)
-    row = row_cells(row_num, size)
-    col_idx = rng.randrange(size)
-    col = col_cells(col_idx, size)
-    nbrs = neighbors(last_owner, size)
-
-    row_k = sum(solution[c] == "criminal" for c in row)
-    col_k = sum(solution[c] == "criminal" for c in col)
-    nbr_k = sum(solution[c] == "criminal" for c in nbrs)
-
-    extra_clues = [
-        ClueView(f"ex-same-{last_owner}", last_owner, "SAME", f"{same_pair[0]} and {same_pair[1]} have the same status.", same_pair, {"region_kind": "list"}),
-        ClueView(f"ex-diff-{last_owner}", last_owner, "DIFFERENT", f"{diff_pair[0]} and {diff_pair[1]} have different statuses.", diff_pair, {"region_kind": "list"}),
-        ClueView(f"ex-row-{last_owner}", last_owner, "EXACTLY", f"Exactly {row_k} criminal{'s' if row_k != 1 else ''} in row {row_num}.", row, {"k": row_k, "region_kind": "row"}),
-        ClueView(f"ex-col-{last_owner}", last_owner, "AT_LEAST", f"At least {col_k} criminal{'s' if col_k != 1 else ''} in column {chr(65 + col_idx)}.", col, {"k": col_k, "region_kind": "column"}),
-        ClueView(f"ex-nbr-{last_owner}", last_owner, "AT_MOST", f"At most {nbr_k} criminal{'s' if nbr_k != 1 else ''} in neighbors of {last_owner}.", nbrs, {"k": nbr_k, "region_kind": "neighbors"}),
-    ]
-
-    for ec in extra_clues:
-        if ec.type not in used_types or ec.params.get("region_kind") not in used_regions:
-            clues.append(ec)
-            used_types.add(ec.type)
-            used_regions.add(ec.params.get("region_kind", "list"))
-
-    # Also make sure all 6 types and 4 regions are strictly present
-    for ec in extra_clues:
-        if ec not in clues:
-            clues.append(ec)
-
     # 1. Verify all clues are true under solution
     if not all(evaluate_clue(c, solution) for c in clues):
         return None
@@ -330,7 +300,6 @@ def _generate_candidate(size: int, seed: int, difficulty: str) -> MockPuzzle | N
         clues=tuple(clues),
         solution=solution,
         initially_revealed=initially_revealed,
-        provable_order=tuple(sim_order),
         seed=seed,
         difficulty=difficulty,
     )
@@ -356,22 +325,3 @@ def generate(size: int, seed: int = 42, difficulty: str = "easy") -> MockPuzzle:
         current_seed = (current_seed * 1103515245 + 12345) & 0x7FFFFFFF
 
     raise RuntimeError(f"Could not generate puzzle of size {size} within attempt budget.")
-
-
-def puzzle_to_dict(puzzle: MockPuzzle) -> dict[str, Any]:
-    """Serialize private fixture extras only for authoring and reproducible demos."""
-    characters = [
-        {"coord": cell.coord, "name": cell.name, "profession": cell.profession, "face": cell.face_id}
-        for cell in puzzle.characters
-    ]
-    return {
-        "name": puzzle.name,
-        "size": puzzle.size,
-        "characters": characters,
-        "clues": [asdict(clue) for clue in puzzle.clues],
-        "initially_revealed": dict(puzzle.initially_revealed),
-        "solution": dict(puzzle.solution),
-        "provable_order": list(puzzle.provable_order),
-        "seed": puzzle.seed,
-        "difficulty": puzzle.difficulty,
-    }

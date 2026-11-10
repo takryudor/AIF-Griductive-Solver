@@ -1,440 +1,319 @@
 {
-  "name": "Mock 4x4 · Medium · Seed 42",
+  "puzzle_id": "Mock 4x4 · Medium · Seed 42",
   "size": 4,
-  "characters": [
+  "cells": [
     {
       "coord": "A1",
       "name": "Alven",
-      "profession": "Architect",
-      "face": "face_02"
+      "role": "Architect",
+      "face": "face_02",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "ch-D1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "B1",
+            "C1",
+            "D1"
+          ]
+        },
+        "description": "Exactly 2 criminals in row 1."
+      }
     },
     {
       "coord": "A2",
       "name": "Ameli",
-      "profession": "Baker",
-      "face": "face_03"
+      "role": "Baker",
+      "face": "face_03",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-B2",
+        "type": "FACT",
+        "params": {
+          "target": "B2",
+          "status": "CRIMINAL"
+        },
+        "description": "B2 is criminal."
+      }
     },
     {
       "coord": "A3",
       "name": "Asora",
-      "profession": "Chemist",
-      "face": "face_06"
+      "role": "Chemist",
+      "face": "face_06",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-B3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "B3"
+          ]
+        },
+        "description": "Exactly 1 criminal in A1, B3."
+      }
     },
     {
       "coord": "A4",
       "name": "Avelin",
-      "profession": "Ceramicist",
-      "face": "face_07"
+      "role": "Ceramicist",
+      "face": "face_07",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-B4",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": [
+            "C1",
+            "B4"
+          ]
+        },
+        "description": "C1 and B4 have different statuses."
+      }
     },
     {
       "coord": "B1",
       "name": "Avren",
-      "profession": "Clockmaker",
-      "face": "face_08"
+      "role": "Clockmaker",
+      "face": "face_08",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "own-B1",
+        "type": "FACT",
+        "params": {
+          "target": "B1",
+          "status": "CRIMINAL"
+        },
+        "description": "B1 is criminal."
+      }
     },
     {
       "coord": "B2",
       "name": "Belia",
-      "profession": "Composer",
-      "face": "face_09"
+      "role": "Composer",
+      "face": "face_09",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-C2",
+        "type": "AT_MOST",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "C2"
+          ]
+        },
+        "description": "At most 1 criminal in A1, C2."
+      }
     },
     {
       "coord": "B3",
       "name": "Briela",
-      "profession": "Electrician",
-      "face": "face_15"
+      "role": "Electrician",
+      "face": "face_15",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-C3",
+        "type": "AT_LEAST",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C1",
+            "C3"
+          ]
+        },
+        "description": "At least 1 criminal in C1, C3."
+      }
     },
     {
       "coord": "B4",
       "name": "Brylen",
-      "profession": "Engineer",
-      "face": "face_16"
+      "role": "Engineer",
+      "face": "face_16",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-C4",
+        "type": "FACT",
+        "params": {
+          "target": "C4",
+          "status": "CRIMINAL"
+        },
+        "description": "C4 is criminal."
+      }
     },
     {
       "coord": "C1",
       "name": "Calira",
-      "profession": "Florist",
-      "face": "face_18"
+      "role": "Florist",
+      "face": "face_18",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "own-C1",
+        "type": "FACT",
+        "params": {
+          "target": "C1",
+          "status": "INNOCENT"
+        },
+        "description": "C1 is innocent."
+      }
     },
     {
       "coord": "C2",
       "name": "Delia",
-      "profession": "Meteorologist",
-      "face": "face_28"
+      "role": "Meteorologist",
+      "face": "face_28",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-D2",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "C1",
+            "D2"
+          ]
+        },
+        "description": "C1 and D2 have the same status."
+      }
     },
     {
       "coord": "C3",
       "name": "Faelin",
-      "profession": "Photographer",
-      "face": "face_35"
+      "role": "Photographer",
+      "face": "face_35",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-D3",
+        "type": "AT_MOST",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "D3"
+          ]
+        },
+        "description": "At most 1 criminal in A1, D3."
+      }
     },
     {
       "coord": "C4",
       "name": "Ferin",
-      "profession": "Potter",
-      "face": "face_38"
+      "role": "Potter",
+      "face": "face_38",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-D4",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "D1",
+            "D2",
+            "D3",
+            "D4"
+          ]
+        },
+        "description": "Exactly 1 criminal in column D."
+      }
     },
     {
       "coord": "D1",
       "name": "Gavren",
-      "profession": "Sculptor",
-      "face": "face_41"
+      "role": "Sculptor",
+      "face": "face_41",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-A2",
+        "type": "AT_LEAST",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C1",
+            "A2"
+          ]
+        },
+        "description": "At least 1 criminal in C1, A2."
+      }
     },
     {
       "coord": "D2",
       "name": "Helora",
-      "profession": "Shoemaker",
-      "face": "face_44"
+      "role": "Shoemaker",
+      "face": "face_44",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-A3",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": [
+            "C1",
+            "A3"
+          ]
+        },
+        "description": "C1 and A3 have different statuses."
+      }
     },
     {
       "coord": "D3",
       "name": "Jemori",
-      "profession": "Translator",
-      "face": "face_48"
+      "role": "Translator",
+      "face": "face_48",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-A4",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "A1",
+            "A4"
+          ]
+        },
+        "description": "A1 and A4 have the same status."
+      }
     },
     {
       "coord": "D4",
       "name": "Mavren",
-      "profession": "Writer",
-      "face": "face_53"
-    }
-  ],
-  "clues": [
-    {
-      "id": "ch-D1",
-      "owner": "A1",
-      "type": "EXACTLY",
-      "text": "Exactly 2 criminals in row 1.",
-      "region": [
-        "A1",
-        "B1",
-        "C1",
-        "D1"
-      ],
-      "params": {
-        "k": 2,
-        "region_kind": "row"
-      }
-    },
-    {
-      "id": "ch-A2",
-      "owner": "D1",
-      "type": "AT_LEAST",
-      "text": "At least 1 criminal in C1, A2.",
-      "region": [
-        "C1",
-        "A2"
-      ],
-      "params": {
-        "k": 1,
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-B2",
-      "owner": "A2",
-      "type": "FACT",
-      "text": "B2 is criminal.",
-      "region": [
-        "B2"
-      ],
-      "params": {
-        "coord": "B2",
-        "verdict": "criminal",
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-C2",
-      "owner": "B2",
-      "type": "AT_MOST",
-      "text": "At most 1 criminal in A1, C2.",
-      "region": [
-        "A1",
-        "C2"
-      ],
-      "params": {
-        "k": 1,
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-D2",
-      "owner": "C2",
-      "type": "SAME",
-      "text": "C1 and D2 have the same status.",
-      "region": [
-        "C1",
-        "D2"
-      ],
-      "params": {
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-A3",
-      "owner": "D2",
-      "type": "DIFFERENT",
-      "text": "C1 and A3 have different statuses.",
-      "region": [
-        "C1",
-        "A3"
-      ],
-      "params": {
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-B3",
-      "owner": "A3",
-      "type": "EXACTLY",
-      "text": "Exactly 1 criminal in A1, B3.",
-      "region": [
-        "A1",
-        "B3"
-      ],
-      "params": {
-        "k": 1,
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-C3",
-      "owner": "B3",
-      "type": "AT_LEAST",
-      "text": "At least 1 criminal in C1, C3.",
-      "region": [
-        "C1",
-        "C3"
-      ],
-      "params": {
-        "k": 1,
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-D3",
-      "owner": "C3",
-      "type": "AT_MOST",
-      "text": "At most 1 criminal in A1, D3.",
-      "region": [
-        "A1",
-        "D3"
-      ],
-      "params": {
-        "k": 1,
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-A4",
-      "owner": "D3",
-      "type": "SAME",
-      "text": "A1 and A4 have the same status.",
-      "region": [
-        "A1",
-        "A4"
-      ],
-      "params": {
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-B4",
-      "owner": "A4",
-      "type": "DIFFERENT",
-      "text": "C1 and B4 have different statuses.",
-      "region": [
-        "C1",
-        "B4"
-      ],
-      "params": {
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-C4",
-      "owner": "B4",
-      "type": "FACT",
-      "text": "C4 is criminal.",
-      "region": [
-        "C4"
-      ],
-      "params": {
-        "coord": "C4",
-        "verdict": "criminal",
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ch-D4",
-      "owner": "C4",
-      "type": "EXACTLY",
-      "text": "Exactly 1 criminal in column D.",
-      "region": [
-        "D1",
-        "D2",
-        "D3",
-        "D4"
-      ],
-      "params": {
-        "k": 1,
-        "region_kind": "column"
-      }
-    },
-    {
-      "id": "own-B1",
-      "owner": "B1",
-      "type": "FACT",
-      "text": "B1 is criminal.",
-      "region": [
-        "B1"
-      ],
-      "params": {
-        "coord": "B1",
-        "verdict": "criminal",
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "own-C1",
-      "owner": "C1",
-      "type": "FACT",
-      "text": "C1 is innocent.",
-      "region": [
-        "C1"
-      ],
-      "params": {
-        "coord": "C1",
-        "verdict": "innocent",
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "own-D4",
-      "owner": "D4",
-      "type": "FACT",
-      "text": "D4 is criminal.",
-      "region": [
-        "D4"
-      ],
-      "params": {
-        "coord": "D4",
-        "verdict": "criminal",
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ex-nbr-D4",
-      "owner": "D4",
-      "type": "AT_MOST",
-      "text": "At most 2 criminals in neighbors of D4.",
-      "region": [
-        "C3",
-        "C4",
-        "D3"
-      ],
-      "params": {
-        "k": 2,
-        "region_kind": "neighbors"
-      }
-    },
-    {
-      "id": "ex-same-D4",
-      "owner": "D4",
-      "type": "SAME",
-      "text": "A1 and A2 have the same status.",
-      "region": [
-        "A1",
-        "A2"
-      ],
-      "params": {
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ex-diff-D4",
-      "owner": "D4",
-      "type": "DIFFERENT",
-      "text": "A1 and B3 have different statuses.",
-      "region": [
-        "A1",
-        "B3"
-      ],
-      "params": {
-        "region_kind": "list"
-      }
-    },
-    {
-      "id": "ex-row-D4",
-      "owner": "D4",
-      "type": "EXACTLY",
-      "text": "Exactly 2 criminals in row 2.",
-      "region": [
-        "A2",
-        "B2",
-        "C2",
-        "D2"
-      ],
-      "params": {
-        "k": 2,
-        "region_kind": "row"
-      }
-    },
-    {
-      "id": "ex-col-D4",
-      "owner": "D4",
-      "type": "AT_LEAST",
-      "text": "At least 2 criminals in column C.",
-      "region": [
-        "C1",
-        "C2",
-        "C3",
-        "C4"
-      ],
-      "params": {
-        "k": 2,
-        "region_kind": "column"
+      "role": "Writer",
+      "face": "face_53",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "own-D4",
+        "type": "FACT",
+        "params": {
+          "target": "D4",
+          "status": "CRIMINAL"
+        },
+        "description": "D4 is criminal."
       }
     }
-  ],
-  "initially_revealed": {
-    "A1": "criminal",
-    "B1": "criminal",
-    "C1": "innocent"
-  },
-  "solution": {
-    "A1": "criminal",
-    "A2": "criminal",
-    "A3": "criminal",
-    "A4": "criminal",
-    "B1": "criminal",
-    "B2": "criminal",
-    "B3": "innocent",
-    "B4": "criminal",
-    "C1": "innocent",
-    "C2": "innocent",
-    "C3": "criminal",
-    "C4": "criminal",
-    "D1": "innocent",
-    "D2": "innocent",
-    "D3": "innocent",
-    "D4": "criminal"
-  },
-  "provable_order": [
-    "D1",
-    "A2",
-    "B2",
-    "C2",
-    "D2",
-    "A3",
-    "B3",
-    "C3",
-    "D3",
-    "A4",
-    "B4",
-    "C4",
-    "D4"
   ],
   "seed": 42,
   "difficulty": "medium"

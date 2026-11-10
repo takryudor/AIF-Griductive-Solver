@@ -1,14 +1,4 @@
-"""Validate puzzle JSON before changing a running session.
-
-Required fields are name, size, characters, clues, and initially_revealed.
-Characters contain coord/name/profession and an optional face. Clues contain
-id/owner/type/text/region/params. Regions may be coordinate lists or objects:
-{kind: row, index: 2}, {kind: column, index: B},
-{kind: neighbors, center: A1}, {kind: list, cells: [A1, B2]}.
-Initial cards may be a coordinate list or a coordinate-to-verdict mapping.
-Optional solution, provable_order, seed, difficulty are mock fixture metadata.
-Unknown clue types and extra fields are retained/tolerated for future engines.
-"""
+"""Validate standard puzzle JSON before changing a running GUI session."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -16,8 +6,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..core.coords import all_cells, col_cells, neighbors, row_cells
 from ..core.models import CellView, ClueView, Verdict
-from ..mock.puzzle_factory import MockPuzzle, coordinates, generate, neighbors
+from ..mock.puzzle_factory import MockPuzzle
 from ..mock.roster import ROSTER
 
 
@@ -47,155 +38,110 @@ def _coord(value: Any, valid: set[str]) -> str:
 
 
 def _verdict(value: Any) -> Verdict:
-    status = _text(value, "Verdict").lower()
+    status = _text(value, "Secret role or fact status").lower()
     if status not in ("criminal", "innocent"):
-        raise ValueError("A revealed verdict must be criminal or innocent.")
+        raise ValueError("Secret role or fact status must be CRIMINAL or INNOCENT.")
     return status
 
 
-def _index(value: Any, size: int, label: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= size:
-        raise ValueError(f"{label} must be an integer from 1 to {size}.")
-    return value
-
-
-def _expand_region(raw: Any, size: int, valid: set[str]) -> tuple[list[str], str]:
-    if isinstance(raw, list):
-        region = [_coord(item, valid) for item in raw]
-        kind = "list"
+def _region(params: dict[str, Any], size: int, valid: set[str]) -> tuple[list[str], str]:
+    kind = _text(params.get("region_type"), "Region type").upper()
+    value = params.get("region_value")
+    if kind == "ROW":
+        if isinstance(value, str) and value.strip().isdigit():
+            value = int(value.strip())
+        region = row_cells(value, size)
+    elif kind == "COL":
+        column = _text(value, "Region column").upper()
+        if len(column) != 1:
+            raise ValueError("Region column must be a single grid column letter.")
+        region = col_cells(column, size)
+    elif kind == "NEIGHBORS":
+        region = neighbors(_coord(value, valid), size)
+    elif kind == "EXPLICIT":
+        region = [_coord(item, valid) for item in _array(value, "Region cells")]
     else:
-        spec = _object(raw, "Clue region")
-        kind = _text(spec.get("kind", spec.get("type")), "Region kind").lower()
-        if kind == "row":
-            index = _index(spec.get("index", spec.get("row")), size, "Row")
-            region = [f"{chr(65 + column)}{index}" for column in range(size)]
-        elif kind in ("column", "col"):
-            value = spec.get("index", spec.get("column", spec.get("col")))
-            if isinstance(value, str) and len(value.strip()) == 1:
-                value = ord(value.strip().upper()) - 64
-            index = _index(value, size, "Column")
-            region = [f"{chr(64 + index)}{row}" for row in range(1, size + 1)]
-            kind = "column"
-        elif kind in ("neighbors", "neighbours"):
-            center = _coord(spec.get("center", spec.get("coord", spec.get("cell"))), valid)
-            region = neighbors(center, size)
-            kind = "neighbors"
-        elif kind in ("list", "explicit"):
-            region = [_coord(item, valid) for item in _array(spec.get("cells"), "Region cells")]
-            kind = "list"
-        else:
-            raise ValueError(f"Unknown region kind {kind!r}.")
+        raise ValueError(f"Unknown region type {kind!r}.")
     if len(region) != len(set(region)):
         raise ValueError("A clue region cannot repeat a coordinate.")
-    return region, kind
+    names = {"ROW": "row", "COL": "column", "NEIGHBORS": "neighbors", "EXPLICIT": "list"}
+    return region, names[kind]
 
 
-def _characters(raw: Any, coords: list[str]) -> tuple[CellView, ...]:
-    entries = _array(raw, "Characters")
-    if len(entries) != len(coords):
-        raise ValueError(f"Expected exactly {len(coords)} characters.")
-    valid, cells = set(coords), {}
-    for index, entry in enumerate(entries):
-        data = _object(entry, "Character")
-        coord = _coord(data.get("coord"), valid)
-        if coord in cells:
-            raise ValueError(f"Duplicate character coordinate {coord}.")
-        face = data.get("face", data.get("face_id", ROSTER[index].face_id))
-        cells[coord] = CellView(coord, _text(data.get("name"), "Character name"),
-                                _text(data.get("profession"), "Profession"),
-                                _text(face, "Face id"))
-    return tuple(cells[coord] for coord in coords)
-
-
-def _clues(raw: Any, size: int, valid: set[str]) -> tuple[ClueView, ...]:
-    result, used_ids = [], set()
-    for entry in _array(raw, "Clues"):
-        data = _object(entry, "Clue")
-        clue_id = _text(data.get("id"), "Clue id")
-        if clue_id in used_ids:
-            raise ValueError(f"Duplicate clue id {clue_id!r}.")
-        used_ids.add(clue_id)
-        owner = _coord(data.get("owner"), valid)
-        kind = _text(data.get("type"), "Clue type").upper()
-        region, region_kind = _expand_region(data.get("region"), size, valid)
-        params = deepcopy(_object(data.get("params", {}), "Clue parameters"))
-        params.setdefault("region_kind", region_kind)
-        if "k" in data and "k" not in params:
-            params["k"] = data["k"]
-        if "k" in params:
-            k = params["k"]
-            if isinstance(k, bool) or not isinstance(k, int) or not 0 <= k <= len(region):
-                raise ValueError(f"Clue {clue_id!r}: k must be between 0 and {len(region)}.")
-        elif kind in ("EXACTLY", "AT_LEAST", "AT_MOST"):
-            raise ValueError(f"Clue {clue_id!r} needs an integer k parameter.")
-        if "coord" in params:
-            params["coord"] = _coord(params["coord"], valid)
-        if "verdict" in params:
-            params["verdict"] = _verdict(params["verdict"])
-        result.append(ClueView(clue_id, owner, kind, _text(data.get("text"), "Clue text"), region, params))
-    return tuple(result)
-
-
-def _statuses(raw: Any, valid: set[str], label: str) -> dict[str, Verdict]:
-    result = {}
-    for key, value in _object(raw, label).items():
-        coord = _coord(key, valid)
-        if coord in result:
-            raise ValueError(f"Duplicate coordinate {coord} in {label}.")
-        result[coord] = _verdict(value)
-    return result
-
-
-def _initial(raw: Any, solution: dict[str, Verdict], valid: set[str]) -> dict[str, Verdict]:
-    if isinstance(raw, dict):
-        return _statuses(raw, valid, "Initially revealed")
-    initial = {}
-    for entry in _array(raw, "Initially revealed"):
-        if isinstance(entry, dict):
-            coord = _coord(entry.get("coord"), valid)
-            status = _verdict(entry.get("status", entry.get("verdict", solution[coord])))
-        else:
-            coord = _coord(entry, valid)
-            status = solution[coord]
-        if coord in initial:
-            raise ValueError(f"Duplicate initially revealed coordinate {coord}.")
-        initial[coord] = status
-    return initial
-
-
-def _order(raw: Any, coords: list[str], initial: dict[str, Verdict]) -> tuple[str, ...]:
-    order = [_coord(item, set(coords)) for item in _array(raw, "Provable order")]
-    if len(order) != len(set(order)):
-        raise ValueError("Provable order cannot repeat coordinates.")
-    hidden = [coord for coord in order if coord not in initial]
-    hidden.extend(coord for coord in coords if coord not in initial and coord not in hidden)
-    return tuple(hidden)
+def _clue(raw: Any, owner: str, size: int, valid: set[str]) -> ClueView:
+    data = _object(raw, f"Clue for {owner}")
+    clue_id = _text(data.get("id"), "Clue id")
+    kind = _text(data.get("type"), "Clue type").upper()
+    text = _text(data.get("description") or data.get("text"), "Clue description")
+    params = deepcopy(_object(data.get("params"), "Clue parameters"))
+    region: list[str] = []
+    if kind == "FACT":
+        target = _coord(params.get("target") or params.get("coord"), valid)
+        params.update(coord=target, verdict=_verdict(params.get("status") or params.get("verdict")), region_kind="list")
+        region = [target]
+    elif kind in ("SAME", "DIFFERENT"):
+        region = [_coord(item, valid) for item in _array(params.get("targets"), "Clue targets")]
+        if len(region) != 2 or len(set(region)) != 2:
+            raise ValueError(f"Clue {clue_id!r} needs two distinct targets.")
+        params["region_kind"] = "list"
+    elif kind in ("EXACTLY", "AT_LEAST", "AT_MOST"):
+        region, region_kind = _region(params, size, valid)
+        count = params.get("count")
+        if count is None:
+            count = params.get("k")
+        if isinstance(count, str) and count.strip().isdigit():
+            count = int(count.strip())
+        if isinstance(count, bool) or not isinstance(count, int) or not 0 <= count <= len(region):
+            raise ValueError(f"Clue {clue_id!r}: count must be between 0 and {len(region)}.")
+        params.update(count=count, k=count, region_kind=region_kind)
+    return ClueView(clue_id, owner, kind, text, region, params)
 
 
 def _parse_document(document: Any) -> MockPuzzle:
     data = _object(document, "Puzzle JSON")
+    name = _text(data.get("puzzle_id") or data.get("name"), "Puzzle id")
     size = data.get("size")
-    coords = coordinates(size)
+    coords = all_cells(size)
+    entries = _array(data.get("cells"), "Cells")
+    if len(entries) != len(coords):
+        raise ValueError(f"Expected exactly {len(coords)} cells.")
     valid = set(coords)
-    name = _text(data.get("name"), "Puzzle name")
+    cells: dict[str, CellView] = {}
+    clues: dict[str, ClueView] = {}
+    solution: dict[str, Verdict] = {}
+    initial: dict[str, Verdict] = {}
+    for entry in entries:
+        cell = _object(entry, "Cell")
+        coord = _coord(cell.get("coord"), valid)
+        if coord in cells:
+            raise ValueError(f"Duplicate cell coordinate {coord}.")
+        status = _verdict(cell.get("secret_role"))
+        revealed = cell.get("is_revealed_initially")
+        if not isinstance(revealed, bool):
+            raise ValueError(f"Cell {coord}: is_revealed_initially must be a boolean.")
+        clue = _clue(cell.get("clue"), coord, size, valid)
+        if clue.id in clues:
+            raise ValueError(f"Duplicate clue id {clue.id!r}.")
+        face = cell.get("face") or cell.get("face_id") or ROSTER[coords.index(coord)].face_id
+        role = _text(cell.get("role") or cell.get("profession"), "Cell role")
+        name_val = _text(cell.get("name") or ROSTER[coords.index(coord)].name, "Cell name")
+        cells[coord] = CellView(coord, name_val, role, _text(face, "Face id"))
+        clues[clue.id] = clue
+        solution[coord] = status
+        if revealed:
+            initial[coord] = status
     seed = data.get("seed", 42)
-    difficulty = data.get("difficulty", "easy")
-    fallback = generate(size, seed, difficulty)
-    characters = _characters(data.get("characters"), coords)
-    clues = _clues(data.get("clues"), size, valid)
-    solution = _statuses(data["solution"], valid, "Solution") if "solution" in data else dict(fallback.solution)
-    if set(solution) != valid:
-        raise ValueError("Solution must contain every grid coordinate exactly once.")
-    initial = _initial(data.get("initially_revealed"), solution, valid)
-    if "solution" in data and any(solution[coord] != status for coord, status in initial.items()):
-        raise ValueError("Initially revealed verdicts conflict with the supplied solution.")
-    solution.update(initial)
-    order = _order(data.get("provable_order", list(fallback.provable_order)), coords, initial)
-    return MockPuzzle(name, size, characters, clues, solution, initial, order, seed, difficulty.lower())
+    difficulty = _text(data.get("difficulty", "easy"), "Difficulty").lower()
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("Seed must be an integer.")
+    if difficulty not in ("easy", "medium", "hard"):
+        raise ValueError("Difficulty must be easy, medium, or hard.")
+    return MockPuzzle(name, size, tuple(cells[coord] for coord in coords),
+                      tuple(clues.values()), solution, initial, seed, difficulty)
 
 
 def load_puzzle_json(path: str | Path) -> MockPuzzle:
-    """Load and normalize an entire file, raising ValueError without side effects."""
+    """Load a whole UTF-8/BOM file, raising ValueError without side effects."""
     try:
         document = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:

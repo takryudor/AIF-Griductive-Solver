@@ -60,6 +60,12 @@ def run_theme_screenshots(window: MainWindow, theme: str) -> None:
     wait_for(lambda: not window.controller.busy)
     QTest.qWait(50)
     capture(window, f"game-3x3-{theme}")
+    clue = window.controller.state.revealed_clues[0]
+    window.game.clear_highlight()
+    window.game.clues.activate_clue(clue.id)
+    assert window.game.board.has_highlight
+    capture(window, f"highlight-3x3-{theme}")
+    window.game.clear_highlight()
 
     # 5. Popovers on 3x3 board
     state = window.controller.state
@@ -89,6 +95,18 @@ def run_theme_screenshots(window: MainWindow, theme: str) -> None:
     window._resume()
     assert not window.pause_open
     QTest.qWait(30)
+
+    # Required report boards, with a public clue region highlighted.
+    for size in (4, 5):
+        window._start_new(size, "42", "easy")
+        wait_for(lambda: not window.controller.busy)
+        assert window.controller.state.size == size
+        capture(window, f"game-{size}x{size}-{theme}")
+        clue = window.controller.state.revealed_clues[0]
+        window.game.clear_highlight()
+        window.game.clues.activate_clue(clue.id)
+        assert window.game.board.has_highlight
+        capture(window, f"highlight-{size}x{size}-{theme}")
 
     # 7. Game 7x7 mid-game
     window._start_new(7, "777", "medium")

@@ -3,9 +3,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
-
-from ..core.coords import all_cells, row_major_cells
+from ..core.coords import row_major_cells
 from ..core.models import CellView, ClueView, HintResult, PublicState, StepResult, Verdict, VerdictResult
 from ..services.puzzle_loader import load_puzzle_json
 from .mock_entailment import (
@@ -34,8 +32,6 @@ class MockBackend:
         self._revealed = dict(self._puzzle.initially_revealed)
         self._support_map: dict[str, list[str]] = {}
         self._is_inconsistent = False
-        self._unknown_types: list[str] = []
-        self._notice: str | None = None
         self._recheck_consistency()
 
     def _public_clues(self) -> list[ClueView]:
@@ -46,40 +42,18 @@ class MockBackend:
         return [clue for clue in self._puzzle.clues if clue.owner == coord]
 
     def _recheck_consistency(self) -> None:
-        _, self._is_inconsistent, self._unknown_types = compute_entailment(
+        _, self._is_inconsistent, _ = compute_entailment(
             self._public_clues(), self._revealed, self._puzzle.size
         )
 
     def load(self, path: str | Path) -> PublicState:
         """Validate completely before replacing current fixture or session."""
-        candidate = load_puzzle_json(path)
-        candidate_backend = MockBackend(puzzle=candidate)
+        candidate_backend = MockBackend(puzzle=load_puzzle_json(path))
         state = candidate_backend.get_public_state()
         self._puzzle = candidate_backend._puzzle
         self._revealed = candidate_backend._revealed
         self._is_inconsistent = candidate_backend._is_inconsistent
-        self._unknown_types = candidate_backend._unknown_types
-
-        # Check progressive solvability for loaded files
-        if not self._is_inconsistent:
-            sim_revealed = dict(self._revealed)
-            sim_possible = True
-            total = len(self._puzzle.characters)
-            rm_cells = row_major_cells(self._puzzle.size)
-            while len(sim_revealed) < total:
-                clues = [c for c in self._puzzle.clues if c.owner in sim_revealed]
-                f_map, inc, _ = compute_entailment(clues, sim_revealed, self._puzzle.size)
-                if inc:
-                    break
-                h_forced = [c for c in rm_cells if c not in sim_revealed and c in f_map]
-                if not h_forced:
-                    sim_possible = False
-                    break
-                nxt = h_forced[0]
-                sim_revealed[nxt] = f_map[nxt]
-            if not sim_possible:
-                self._notice = "This loaded puzzle may require guessing."
-
+        self._support_map.clear()
         return state
 
     def get_public_state(self) -> PublicState:
@@ -108,7 +82,6 @@ class MockBackend:
         """Restore initial face-up cards, clearing progress."""
         self._revealed = dict(self._puzzle.initially_revealed)
         self._support_map.clear()
-        self._notice = None
         self._recheck_consistency()
         return self.get_public_state()
 

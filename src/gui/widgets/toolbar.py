@@ -21,7 +21,6 @@ class ToolbarWidget(QFrame):
         self._puzzle_name = ""
         self._terminal = False
         self.setObjectName("gameToolbar")
-        self.setStyleSheet(f"QFrame#gameToolbar {{background:{THEME.panel};border-bottom:1px solid {THEME.border};}}")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(19, 11, 19, 10)
         layout.setSpacing(9)
@@ -87,19 +86,14 @@ class ToolbarWidget(QFrame):
         self.puzzle_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.puzzle_label.setStyleSheet("font-weight:700;font-size:13px;")
         self.size_badge = QLabel(self)
-        self.size_badge.setStyleSheet(f"background:{THEME.background};color:{THEME.secondary};padding:3px 7px;border-radius:4px;font-size:10px;")
         self.solved_label = QLabel(UI.solved.format(count=0, total=0), self)
-        self.solved_label.setStyleSheet(f"font-size:10px;color:{THEME.secondary};")
         self.progress = QProgressBar(self)
         self.progress.setTextVisible(False)
         self.progress.setFixedHeight(7)
         self.progress.setMaximumWidth(155)
         self.progress.setMinimumWidth(55)
-        self.progress.setStyleSheet(f"QProgressBar {{background:{THEME.progress_track};border:0;border-radius:3px;}} QProgressBar::chunk {{background:{THEME.progress_fill};border-radius:3px;}}")
         self.counters_label = QLabel(self)
-        self.counters_label.setStyleSheet(f"font-size:10px;color:{THEME.secondary};")
         self.timer_label = QLabel("00:00", self)
-        self.timer_label.setStyleSheet(f"font-size:13px;font-weight:700;color:{THEME.menu_title};")
         row.addWidget(self.puzzle_label, 1)
         row.addWidget(self.size_badge)
         row.addWidget(self.solved_label)
@@ -142,6 +136,12 @@ class ToolbarWidget(QFrame):
 
     def apply_settings(self) -> None:
         tooltips = self.settings.get("tooltips", True)
+        self.setStyleSheet(f"QFrame#gameToolbar {{background:{THEME.panel};border-bottom:1px solid {THEME.border};}}")
+        self.size_badge.setStyleSheet(f"background:{THEME.background};color:{THEME.secondary};padding:3px 7px;border-radius:4px;font-size:10px;")
+        self.progress.setStyleSheet(f"QProgressBar {{background:{THEME.progress_track};border:0;border-radius:3px;}} QProgressBar::chunk {{background:{THEME.progress_fill};border-radius:3px;}}")
+        for label in (self.solved_label, self.counters_label, self.delay_label):
+            label.setStyleSheet(f"font-size:10px;color:{THEME.secondary};")
+        self.timer_label.setStyleSheet(f"font-size:13px;font-weight:700;color:{THEME.menu_title};")
         if hasattr(self, "theme_button"):
             self.theme_button.setText("☀️" if THEME.is_dark else "🌙")
         self.buttons["auto"].setStyleSheet(f"background:{THEME.auto};color:{THEME.panel};font-weight:600;padding:5px 12px;")
