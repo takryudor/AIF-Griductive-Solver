@@ -78,4 +78,4 @@
 - [x] Cài đặt `GameEngine`: khởi tạo $KB_0$, `get_public_state()`, `get_unrevealed_coords()`, `apply_proved_verdict()`, `restart()`, `is_solved()`.
 - [x] Đảm bảo `get_public_state()` **tuyệt đối không làm rò rỉ** thông tin thẻ đang úp.
 - [x] Viết bộ unit test `tests/test_engine.py` test kỹ số lượng láng giềng (góc=3, biên=5, giữa=8), test restart, test che giấu thông tin thẻ úp, đảm bảo `pytest` pass 100%.
-- [ ] Tạo Pull Request từ `feature/agent-engine` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.
+- [x] Tạo Pull Request từ `feature/agent-engine` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.
