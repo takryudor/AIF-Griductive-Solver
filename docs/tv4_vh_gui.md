@@ -3,7 +3,7 @@
 - **Git Branch:** `feature/gui-app`
 - **Vai trò tổng quát:** Kỹ sư Giao diện đồ họa (GUI/UX) & Chủ trì sản xuất Video Thuyết minh (10% tổng điểm).
 - **Trách nhiệm xuyên suốt đồ án:**
-  - **Code:** Thiết kế và cài đặt ứng dụng Desktop GUI trực quan bằng Python (`Tkinter` hoặc `CustomTkinter` / `PyQt`), hỗ trợ chơi thủ công, hiển thị lỗi phán đoán (`NOT_PROVABLE`, `CONTRADICTED`), highlight vùng manh mối, nút `Hint` và hoạt ảnh `Auto Solve`.
+  - **Code:** Thiết kế và cài đặt ứng dụng Desktop GUI trực quan bằng Python/PySide6 (`>=6.6,<7`), hỗ trợ chơi thủ công, hiển thị lỗi phán đoán (`NOT_PROVABLE`, `CONTRADICTED`), highlight vùng manh mối, nút `Hint` và hoạt ảnh `Auto Solve`.
   - **Video & Báo cáo:** Chủ trì quay, thuyết minh/phụ đề và dựng Video Demo (5–10 phút, upload Google Drive công khai); chụp ảnh giao diện chất lượng cao cho báo cáo LaTeX.
 
 ---
@@ -19,10 +19,22 @@
 - **Deadline:** **Thứ Bảy, 14/11/2026 — 23:59** _(Chốt tiến độ T7 hàng tuần)_
 - **Mục tiêu Phase 1:** Lên bản phác thảo bố cục (_wireframe_) và cài đặt thành công cửa sổ ứng dụng chạy được độc lập (`python -m src.gui.app`), hiển thị đẹp mắt bàn cờ lưới $N \times N$ ($3\times3, 4\times4, 5\times5$), bảng danh sách manh mối và cụm nút điều khiển sẵn sàng để kết nối vào `GameEngine` & `LogicAgent` ở Phase 2.
 
+### Rà soát Phase 1 theo review 10/11 (cập nhật 11/11/2026)
+
+- [x] Task 1: Loader dùng duy nhất cấu trúc `puzzle_id`, `size`, `cells`; ánh xạ `role` → nghề nghiệp, `description` → nội dung clue, `secret_role` → verdict chữ thường. Chỉ công khai verdict và clue của ô có `is_revealed_initially=true` trong KB₀.
+- [x] Kiểm chứng trực tiếp đủ 6 loại clue và 4 vùng theo quy ước `params` trong `docs/tv5_td_qa.md`; 3 fixture GUI 3×3/4×4/5×5 đã chuyển schema, nạp và Auto Solve tới `SOLVED`, Restart trả đúng KB₀.
+- [ ] Nghiệm thu toàn bộ puzzle chính thức 3×3/4×4: checkout hiện chỉ có `.gitkeep`, chưa có `docs/puzzle_schema.md` hay `0_docs/implementation_plan.md`. Không coi việc kiểm tra fixture GUI là nghiệm thu dữ liệu TV5.
+- [x] Task 2: Xóa launcher gốc, `requirements-dev.txt`, `src/gui/PLAN.md`, `src/gui/IMPLEMENTATION.md`; gộp hướng dẫn cần thiết vào `src/gui/README.md`. `README.md` và `requirements.txt` gốc đã giống hệt local `develop`, không cần đổi nội dung. Lưu ý baseline `develop` hiện đã có phần GUI và PySide6 trong hai file này.
+- [x] Task 3: Xóa toàn bộ `tests/gui/` (14 module test và `__init__.py`); giữ duy nhất smoke nhẹ `src/gui/tools/smoke_gui.py`, không phụ thuộc pytest-qt, tự dùng offscreen khi không có display. Smoke đã qua navigation, Load 3×3/4×4/5×5, highlight, Dark/Light, Hint, Step, Restart; không sinh ảnh hay báo cáo trong repo.
+- [x] Task 4: Giữ `mock_backend.py`, `mock_entailment.py`, `puzzle_factory.py` để demo độc lập và đóng băng sau thay đổi schema/rút gọn. Đối chiếu Git xác nhận `mock_entailment.py`, `core/backend.py` (6 hàm) và worker `core/game_controller.py` không đổi. Phase 2 thay mock bằng GameEngine + LogicAgent của TV3.
+- [x] Task 5: Cập nhật hai tài liệu có sẵn, tick đúng bằng chứng kiểm chứng; ghi quyết định PySide6, trang ngoài phase, cách chạy, smoke và đóng băng mock. App/smoke/media đã chạy qua; xem mục 5–6 để biết phần còn chờ TV5/Hoàng.
+
+Quyết định rút gọn Task 1: bỏ loader mock cũ và việc sinh đáp án dự phòng khi đọc file; không giữ `provable_order` không có nơi dùng. Factory giữ một clue cho mỗi ô để xuất đúng schema. Bỏ lượt mô phỏng khi load vốn chỉ ghi `_notice` không được đọc và bỏ trạng thái mock thừa. Không thêm thuật toán suy luận.
+
 ### 1. Các file liên quan trong Phase 1
 
 - `src/gui/app.py` — Lớp `GriductiveApp` dựng giao diện hoàn chỉnh phần hiển thị và dữ liệu giả lập (mock data) để test UX.
-- _(Nếu dùng thư viện ngoài như `customtkinter` hoặc `PyQt6`, báo TV5 cập nhật vào `requirements.txt`. Khuyến nghị dùng `Tkinter` / `CustomTkinter` vì nhẹ và dễ đóng gói nhất)._
+- Thư viện đã chọn: `PySide6>=6.6,<7`. TV5 quản lý dependency chung; TV4 chỉ đối chiếu `requirements.txt` với `develop`, không tự thêm hay đổi phiên bản.
 
 ### 2. Chi tiết nhiệm vụ & Định hướng triển khai
 
@@ -71,11 +83,36 @@ Chia cửa sổ thành 3 khu vực trực quan:
 
 ### 4. Checklist hoàn thành Phase 1
 
-- [ ] Chọn thư viện GUI (`Tkinter` chuẩn hoặc `CustomTkinter` / `PyQt6`) và thống nhất với nhóm (Ngày 1–2).
+- [x] Chọn và triển khai PySide6 (`>=6.6,<7`); việc liên hệ nhóm do Hoàng thực hiện ở mục bên dưới.
 - [ ] Nhắc TV5 gửi file puzzle JSON mẫu và chốt interface hàm gọi với TV3.
-- [ ] Thiết kế và vẽ được lưới bàn cờ động thích ứng với cả $N=3, 4, 5$, đầy đủ nhãn cột (`A, B, ...`) và nhãn hàng (`1, 2, ...`).
-- [ ] Hiển thị thẻ bài đầy đủ 3 trạng thái: Úp mặt, Criminal, Innocent (kèm tên, nghề nghiệp, tọa độ).
-- [ ] Dựng khu vực danh sách manh mối công khai; cài đặt hàm `highlight_cells(coords)` khi click vào manh mối.
-- [ ] Dựng đầy đủ các nút bấm điều khiển (`Load`, `Restart`, `Hint`, `Auto Solve`) và khung hiển thị thông báo (`NOT_PROVABLE`, `CONTRADICTED`, `SOLVED`).
-- [ ] Chạy thử `python -m src.gui.app` với dữ liệu mock $3\times3$ và $4\times4$ chạy mượt mà, không bị lỗi giao diện.
+- [x] Thiết kế và vẽ được lưới bàn cờ động thích ứng với cả $N=3, 4, 5$, đầy đủ nhãn cột (`A, B, ...`) và nhãn hàng (`1, 2, ...`).
+- [x] Hiển thị thẻ bài đầy đủ 3 trạng thái: Úp mặt, Criminal, Innocent (kèm tên, nghề nghiệp, tọa độ).
+- [x] Dựng khu vực danh sách manh mối công khai; cài đặt hàm `highlight_cells(coords)` khi click vào manh mối.
+- [x] Dựng đầy đủ các nút bấm điều khiển (`Load`, `Restart`, `Hint`, `Auto Solve`) và khung hiển thị thông báo (`NOT_PROVABLE`, `CONTRADICTED`, `SOLVED`).
+- [x] `python -m src.gui.app` khởi động được ở Qt offscreen; smoke kiểm chứng 3×3/4×4/5×5, màn hình chính và điều khiển. Đã xem ảnh 3×3 Dark, 5×5 Light; thao tác desktop thực tế cần Hoàng kiểm tra trên máy có display.
 - [ ] Tạo Pull Request từ `feature/gui-app` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.
+
+
+### 5. Quyết định kỹ thuật và bằng chứng nghiệm thu (11/11/2026)
+
+- Cách chạy duy nhất được hướng dẫn: `python -m src.gui.app`; Python 3.10+, `PySide6>=6.6,<7`. Không thêm dependency hoặc thay đổi requirements so với local `develop`.
+- Đã giữ Menu, Settings, Themes (Dark/Light/System), Avatars (56 ảnh), Help, About, pause/result dialog, custom board 2–7, trace export và phím tắt. Đây là các phần ngoài khung tối thiểu Phase 1 đã triển khai; không mở rộng thêm tính năng trong lượt dọn dẹp.
+- `GameBackend` giữ 6 hàm `load`, `get_public_state`, `restart`, `apply_verdict`, `hint`, `auto_solve_step`. Worker bất đồng bộ và deepcopy giao dịch giữ nguyên; public state không chứa clue hay verdict ẩn.
+- Rút gọn loader/mock: một schema JSON, một clue mỗi ô; bỏ fallback sinh đáp án, metadata thứ tự không dùng và lượt suy diễn chỉ phục vụ notice không được hiển thị. `mock_entailment.py` giữ nguyên byte; mock đóng băng cho Phase 1.
+- Test GUI đã xóa khỏi repo nhóm. Chỉ giữ smoke nhẹ `src/gui/tools/smoke_gui.py`, không dùng pytest-qt; tự dùng offscreen khi không có display. Các test ngoài `tests/gui/` không sửa.
+- Kiểm chứng: đủ 6 loại clue, 4 vùng, ánh xạ nghề nghiệp/nội dung/verdict và KB₀; fixture GUI 3×3/4×4/5×5 Auto Solve tới `SOLVED`, Restart và round trip; 25 payload lỗi + 3 JSON lỗi giữ nguyên phiên chơi; BOM và reload sạch support đều qua.
+- Smoke headless đã qua navigation, Load 3×3/4×4/5×5, highlight, đổi Dark/Light giữ trạng thái, Hint, Step, Restart. `python -m pytest tests -q -p no:cacheprovider`: 4 passed; đây là 4 test placeholder của nhóm, không thay thế nghiệm thu engine hay dữ liệu TV5.
+- `capture_all_screenshots.py` đã xuất 30 PNG ở 2560×1600 (2×), gồm bàn 3×3/4×4/5×5 và highlight trong cả Dark/Light; output kiểm chứng nằm trong `/tmp`, không thêm file vào repo.
+- Khi xem ảnh đã sửa gọn clue đè nghề nghiệp trên thẻ, màu chữ được chốt quá sớm lúc import, và màu toolbar không đổi đầy đủ theo theme (`widgets/card_widget.py`, `widgets/toolbar.py`). Bỏ hàm vẽ preview rỗng; clue chỉ ẩn trên thẻ quá nhỏ không đủ chỗ, nội dung vẫn có trong tooltip/popover. Công cụ chụp bỏ chọn trước khi kích hoạt clue để ảnh highlight không vô tình tắt vùng đang chọn.
+
+### 6. Checklist trước Pull Request
+
+- [x] Đối chiếu phạm vi cả `git diff --stat develop...HEAD` và working tree với `develop`: chỉ `src/gui/**`, `docs/tv4_vh_gui.md` và các thao tác xóa được phép (`main.py`, `requirements-dev.txt`, `tests/gui/**`).
+- [x] `README.md` gốc và `requirements.txt` giống hệt local `develop`.
+- [x] Không thêm file ghi chú, kế hoạch, báo cáo, test, script hay dependency mới; không có file untracked.
+- [ ] Nạp và nghiệm thu toàn bộ mẫu TV5 tại `data/puzzles/3x3/`, `4x4/`: chờ dữ liệu và `docs/puzzle_schema.md`, hiện chỉ có `.gitkeep`.
+- [x] App khởi động; smoke các màn hình chính và điều khiển chạy qua headless.
+- [x] Công cụ capture chạy được; đủ ảnh 2× cho bàn bắt buộc, thẻ và highlight.
+- [x] `docs/tv4_vh_gui.md` và `src/gui/README.md` đã cập nhật; code thừa trong các phần chạm tới đã lược bỏ.
+- [ ] Hoàng gửi Dũng (TV5) xác nhận `PySide6>=6.6,<7`, nhờ thử cài trên máy Dũng; gửi Tuấn (TV3) interface `src/gui/core/backend.py` và thống nhất adapter Phase 2. Agent không gửi tin thay.
+- [ ] Hoàng kiểm tra tương tác desktop trên máy có display và tạo PR `feature/gui-app` → `develop`. Thay đổi hiện để trong working tree, chưa commit/push/tạo PR.

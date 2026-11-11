@@ -1,0 +1,282 @@
+[
+  {
+    "id": "face_01",
+    "file": "face_01.png",
+    "character": "Adera"
+  },
+  {
+    "id": "face_02",
+    "file": "face_02.png",
+    "character": "Alven"
+  },
+  {
+    "id": "face_03",
+    "file": "face_03.png",
+    "character": "Ameli"
+  },
+  {
+    "id": "face_04",
+    "file": "face_04.png",
+    "character": "Anric"
+  },
+  {
+    "id": "face_05",
+    "file": "face_05.png",
+    "character": "Arlen"
+  },
+  {
+    "id": "face_06",
+    "file": "face_06.png",
+    "character": "Asora"
+  },
+  {
+    "id": "face_07",
+    "file": "face_07.png",
+    "character": "Avelin"
+  },
+  {
+    "id": "face_08",
+    "file": "face_08.png",
+    "character": "Avren"
+  },
+  {
+    "id": "face_09",
+    "file": "face_09.png",
+    "character": "Belia"
+  },
+  {
+    "id": "face_10",
+    "file": "face_10.png",
+    "character": "Belric"
+  },
+  {
+    "id": "face_11",
+    "file": "face_11.png",
+    "character": "Benora"
+  },
+  {
+    "id": "face_12",
+    "file": "face_12.png",
+    "character": "Braven"
+  },
+  {
+    "id": "face_13",
+    "file": "face_13.png",
+    "character": "Breni"
+  },
+  {
+    "id": "face_14",
+    "file": "face_14.png",
+    "character": "Brevin"
+  },
+  {
+    "id": "face_15",
+    "file": "face_15.png",
+    "character": "Briela"
+  },
+  {
+    "id": "face_16",
+    "file": "face_16.png",
+    "character": "Brylen"
+  },
+  {
+    "id": "face_17",
+    "file": "face_17.png",
+    "character": "Calen"
+  },
+  {
+    "id": "face_18",
+    "file": "face_18.png",
+    "character": "Calira"
+  },
+  {
+    "id": "face_19",
+    "file": "face_19.png",
+    "character": "Casen"
+  },
+  {
+    "id": "face_20",
+    "file": "face_20.png",
+    "character": "Celori"
+  },
+  {
+    "id": "face_21",
+    "file": "face_21.png",
+    "character": "Cerin"
+  },
+  {
+    "id": "face_22",
+    "file": "face_22.png",
+    "character": "Coravi"
+  },
+  {
+    "id": "face_23",
+    "file": "face_23.png",
+    "character": "Corlen"
+  },
+  {
+    "id": "face_24",
+    "file": "face_24.png",
+    "character": "Cyra"
+  },
+  {
+    "id": "face_25",
+    "file": "face_25.png",
+    "character": "Daelin"
+  },
+  {
+    "id": "face_26",
+    "file": "face_26.png",
+    "character": "Danori"
+  },
+  {
+    "id": "face_27",
+    "file": "face_27.png",
+    "character": "Davren"
+  },
+  {
+    "id": "face_28",
+    "file": "face_28.png",
+    "character": "Delia"
+  },
+  {
+    "id": "face_29",
+    "file": "face_29.png",
+    "character": "Deren"
+  },
+  {
+    "id": "face_30",
+    "file": "face_30.png",
+    "character": "Elari"
+  },
+  {
+    "id": "face_31",
+    "file": "face_31.png",
+    "character": "Elven"
+  },
+  {
+    "id": "face_32",
+    "file": "face_32.png",
+    "character": "Emori"
+  },
+  {
+    "id": "face_33",
+    "file": "face_33.png",
+    "character": "Enric"
+  },
+  {
+    "id": "face_34",
+    "file": "face_34.png",
+    "character": "Evara"
+  },
+  {
+    "id": "face_35",
+    "file": "face_35.png",
+    "character": "Faelin"
+  },
+  {
+    "id": "face_36",
+    "file": "face_36.png",
+    "character": "Felori"
+  },
+  {
+    "id": "face_37",
+    "file": "face_37.png",
+    "character": "Fenna"
+  },
+  {
+    "id": "face_38",
+    "file": "face_38.png",
+    "character": "Ferin"
+  },
+  {
+    "id": "face_39",
+    "file": "face_39.png",
+    "character": "Galen"
+  },
+  {
+    "id": "face_40",
+    "file": "face_40.png",
+    "character": "Galori"
+  },
+  {
+    "id": "face_41",
+    "file": "face_41.png",
+    "character": "Gavren"
+  },
+  {
+    "id": "face_42",
+    "file": "face_42.png",
+    "character": "Gelia"
+  },
+  {
+    "id": "face_43",
+    "file": "face_43.png",
+    "character": "Harin"
+  },
+  {
+    "id": "face_44",
+    "file": "face_44.png",
+    "character": "Helora"
+  },
+  {
+    "id": "face_45",
+    "file": "face_45.png",
+    "character": "Ilven"
+  },
+  {
+    "id": "face_46",
+    "file": "face_46.png",
+    "character": "Ivara"
+  },
+  {
+    "id": "face_47",
+    "file": "face_47.png",
+    "character": "Jalen"
+  },
+  {
+    "id": "face_48",
+    "file": "face_48.png",
+    "character": "Jemori"
+  },
+  {
+    "id": "face_49",
+    "file": "face_49.png",
+    "character": "Kaelin"
+  },
+  {
+    "id": "face_50",
+    "file": "face_50.png",
+    "character": "Kelora"
+  },
+  {
+    "id": "face_51",
+    "file": "face_51.png",
+    "character": "Larin"
+  },
+  {
+    "id": "face_52",
+    "file": "face_52.png",
+    "character": "Levari"
+  },
+  {
+    "id": "face_53",
+    "file": "face_53.png",
+    "character": "Mavren"
+  },
+  {
+    "id": "face_54",
+    "file": "face_54.png",
+    "character": "Melori"
+  },
+  {
+    "id": "face_55",
+    "file": "face_55.png",
+    "character": "Navin"
+  },
+  {
+    "id": "face_56",
+    "file": "face_56.png",
+    "character": "Nelora"
+  }
+]

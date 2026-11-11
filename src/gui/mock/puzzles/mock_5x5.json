@@ -1,0 +1,483 @@
+{
+  "puzzle_id": "Mock 5x5 · Hard · Seed 42",
+  "size": 5,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Alven",
+      "role": "Architect",
+      "face": "face_02",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "ch-C1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "C1"
+          ]
+        },
+        "description": "Exactly 1 criminal in A1, C1."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "Ameli",
+      "role": "Baker",
+      "face": "face_03",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-B2",
+        "type": "FACT",
+        "params": {
+          "target": "B2",
+          "status": "INNOCENT"
+        },
+        "description": "B2 is innocent."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "Asora",
+      "role": "Chemist",
+      "face": "face_06",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-B3",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "C1",
+            "B3"
+          ]
+        },
+        "description": "C1 and B3 have the same status."
+      }
+    },
+    {
+      "coord": "A4",
+      "name": "Avelin",
+      "role": "Ceramicist",
+      "face": "face_07",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-B4",
+        "type": "FACT",
+        "params": {
+          "target": "B4",
+          "status": "CRIMINAL"
+        },
+        "description": "B4 is criminal."
+      }
+    },
+    {
+      "coord": "A5",
+      "name": "Avren",
+      "role": "Clockmaker",
+      "face": "face_08",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-B5",
+        "type": "FACT",
+        "params": {
+          "target": "B5",
+          "status": "INNOCENT"
+        },
+        "description": "B5 is innocent."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Belia",
+      "role": "Composer",
+      "face": "face_09",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "own-B1",
+        "type": "FACT",
+        "params": {
+          "target": "B1",
+          "status": "INNOCENT"
+        },
+        "description": "B1 is innocent."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Breni",
+      "role": "Designer",
+      "face": "face_13",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-C2",
+        "type": "AT_LEAST",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "C2"
+          ]
+        },
+        "description": "At least 1 criminal in A1, C2."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Brevin",
+      "role": "Doctor",
+      "face": "face_14",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-C3",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": [
+            "C1",
+            "C3"
+          ]
+        },
+        "description": "C1 and C3 have different statuses."
+      }
+    },
+    {
+      "coord": "B4",
+      "name": "Briela",
+      "role": "Electrician",
+      "face": "face_15",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-C4",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "C1",
+            "C4"
+          ]
+        },
+        "description": "C1 and C4 have the same status."
+      }
+    },
+    {
+      "coord": "B5",
+      "name": "Brylen",
+      "role": "Engineer",
+      "face": "face_16",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-C5",
+        "type": "AT_MOST",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C1",
+            "C5"
+          ]
+        },
+        "description": "At most 1 criminal in C1, C5."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Calira",
+      "role": "Florist",
+      "face": "face_18",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-D1",
+        "type": "FACT",
+        "params": {
+          "target": "D1",
+          "status": "INNOCENT"
+        },
+        "description": "D1 is innocent."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Davren",
+      "role": "Mechanic",
+      "face": "face_27",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-D2",
+        "type": "AT_MOST",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C1",
+            "D2"
+          ]
+        },
+        "description": "At most 1 criminal in C1, D2."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Delia",
+      "role": "Meteorologist",
+      "face": "face_28",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-D3",
+        "type": "FACT",
+        "params": {
+          "target": "D3",
+          "status": "CRIMINAL"
+        },
+        "description": "D3 is criminal."
+      }
+    },
+    {
+      "coord": "C4",
+      "name": "Enric",
+      "role": "Paramedic",
+      "face": "face_33",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-D4",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": [
+            "C1",
+            "D4"
+          ]
+        },
+        "description": "C1 and D4 have different statuses."
+      }
+    },
+    {
+      "coord": "C5",
+      "name": "Faelin",
+      "role": "Photographer",
+      "face": "face_35",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-D5",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "C1",
+            "D5"
+          ]
+        },
+        "description": "C1 and D5 have the same status."
+      }
+    },
+    {
+      "coord": "D1",
+      "name": "Fenna",
+      "role": "Plumber",
+      "face": "face_37",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-E1",
+        "type": "FACT",
+        "params": {
+          "target": "E1",
+          "status": "INNOCENT"
+        },
+        "description": "E1 is innocent."
+      }
+    },
+    {
+      "coord": "D2",
+      "name": "Ferin",
+      "role": "Potter",
+      "face": "face_38",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-E2",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "C1",
+            "E2"
+          ]
+        },
+        "description": "C1 and E2 have the same status."
+      }
+    },
+    {
+      "coord": "D3",
+      "name": "Galori",
+      "role": "Researcher",
+      "face": "face_40",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-E3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 3,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A3",
+            "B3",
+            "C3",
+            "D3",
+            "E3"
+          ]
+        },
+        "description": "Exactly 3 criminals in row 3."
+      }
+    },
+    {
+      "coord": "D4",
+      "name": "Gavren",
+      "role": "Sculptor",
+      "face": "face_41",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-E4",
+        "type": "FACT",
+        "params": {
+          "target": "E4",
+          "status": "INNOCENT"
+        },
+        "description": "E4 is innocent."
+      }
+    },
+    {
+      "coord": "D5",
+      "name": "Helora",
+      "role": "Shoemaker",
+      "face": "face_44",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-E5",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": [
+            "A1",
+            "E5"
+          ]
+        },
+        "description": "A1 and E5 have different statuses."
+      }
+    },
+    {
+      "coord": "E1",
+      "name": "Ivara",
+      "role": "Teacher",
+      "face": "face_46",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-A2",
+        "type": "FACT",
+        "params": {
+          "target": "A2",
+          "status": "INNOCENT"
+        },
+        "description": "A2 is innocent."
+      }
+    },
+    {
+      "coord": "E2",
+      "name": "Jemori",
+      "role": "Translator",
+      "face": "face_48",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-A3",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": [
+            "A1",
+            "A3"
+          ]
+        },
+        "description": "A1 and A3 have different statuses."
+      }
+    },
+    {
+      "coord": "E3",
+      "name": "Kelora",
+      "role": "Watchmaker",
+      "face": "face_50",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-A4",
+        "type": "AT_LEAST",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "A4"
+          ]
+        },
+        "description": "At least 1 criminal in A1, A4."
+      }
+    },
+    {
+      "coord": "E4",
+      "name": "Mavren",
+      "role": "Writer",
+      "face": "face_53",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-A5",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "A2",
+            "A3",
+            "A4",
+            "A5"
+          ]
+        },
+        "description": "Exactly 2 criminals in column A."
+      }
+    },
+    {
+      "coord": "E5",
+      "name": "Melori",
+      "role": "Zoologist",
+      "face": "face_54",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "own-E5",
+        "type": "FACT",
+        "params": {
+          "target": "E5",
+          "status": "CRIMINAL"
+        },
+        "description": "E5 is criminal."
+      }
+    }
+  ],
+  "seed": 42,
+  "difficulty": "hard"
+}

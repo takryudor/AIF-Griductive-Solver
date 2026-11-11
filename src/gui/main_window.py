@@ -1,0 +1,657 @@
+"""Navigation shell. Only GameController communicates with a game backend."""
+from __future__ import annotations
+import hashlib
+import logging
+from pathlib import Path
+from PySide6.QtCore import QEvent, QPropertyAnimation, QTimer, Qt
+from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QGuiApplication, QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout, QWidget, QGraphicsOpacityEffect, QPushButton
+from .core.backend import GameBackend
+from .core.game_controller import GameController
+from .core.models import HintResult, PublicState, VerdictResult
+from .core.settings_store import SettingsStore
+from .core.strings import UI
+from .mock.mock_backend import MockBackend
+from .pages.about_page import AboutPage
+from .pages.game_page import GamePage
+from .pages.how_to_play import HowToPlay
+from .pages.main_menu import MainMenu
+from .pages.puzzle_select import PuzzleSelect
+from .pages.settings_page import SettingsPage, SettingsPanel
+from .services.face_repository import FaceRepository
+from .services.resources import resource_path
+from .services.screenshots import save_screenshot
+from .services.trace_export import export_trace
+from .theme.theme import DARK_THEME, LIGHT_THEME, THEME, set_active_theme
+from .theme.stylesheet import build_stylesheet
+from .widgets.confirm_dialog import ConfirmDialog
+from .widgets.result_dialog import ResultDialog
+
+class RuntimePreferences:
+    """Presentation overrides do not overwrite a user's persisted preferences."""
+    def __init__(self, store: SettingsStore) -> None:
+        self.store, self.presentation = store, False
+
+    def get(self, key: str, default: object = None) -> object:
+        if self.presentation and key == "font_scale":
+            return "large"
+        if self.presentation and key == "animation_ms":
+            return min(1000, round(int(self.store.get(key, 250)) * 1.7))
+        return self.store.get(key, default)
+
+class MainWindow(QMainWindow):
+    """Own all routes, modal surfaces, persistence and application-level actions."""
+    def __init__(self, backend: GameBackend | None = None, settings: SettingsStore | None = None) -> None:
+        super().__init__()
+        self.settings = settings or SettingsStore(parent=self)
+        self.preferences = RuntimePreferences(self.settings)
+        self.faces = FaceRepository(parent=self)
+        self.controller = GameController(self.settings, backend, MockBackend, self)
+        self.current_page, self._back_page = "home", "home"
+        self.pause_open = self._pending_auto = self._closing = False
+        self.result_dialog: ResultDialog | None = None
+        self._error_dialog: QMessageBox | None = None
+        self._settings_dialog: QDialog | None = None
+        self._fade: QPropertyAnimation | None = None
+        self._fade_page: QWidget | None = None
+        self._notice_key: tuple | None = None
+        self._dialog_pauses: dict[QDialog, bool] = {}
+        self._build_pages()
+        self._build_menus()
+        self._wire_actions()
+        self._wire_controller()
+        self._setup_window()
+        self._busy_delay = QTimer(self)
+        self._busy_delay.setSingleShot(True)
+        self._busy_delay.setInterval(150)
+        self._busy_delay.timeout.connect(self._show_busy)
+        self.settings.changed.connect(self._apply_settings)
+        hints = QGuiApplication.styleHints()
+        if hasattr(hints, "colorSchemeChanged"):
+            hints.colorSchemeChanged.connect(lambda scheme: self._apply_settings("theme", "system"))
+        self._apply_settings()
+        self.controller.set_paused(True)
+        if backend is not None:
+            QTimer.singleShot(0, self.controller.initialize)
+        if self.settings.get("presentation_default", False):
+            QTimer.singleShot(0, self.toggle_presentation)
+
+    def _build_pages(self) -> None:
+        self.stack = QStackedWidget()
+        self.stack.setObjectName("central")
+        self.home = MainMenu(self.faces)
+        self.select = PuzzleSelect(self.settings)
+        self.game = GamePage(self.faces, self.preferences)
+        self.howto = HowToPlay()
+        self.settings_page = SettingsPage(self.settings)
+        self.about = AboutPage()
+        self.pages = {"home": self.home, "select": self.select, "game": self.game,
+                      "howto": self.howto, "settings": self.settings_page, "about": self.about}
+        for name, page in self.pages.items():
+            page.setObjectName("homePage" if name == "home" else f"{name}Page")
+            self.stack.addWidget(page)
+        self.setCentralWidget(self.stack)
+
+    def _setup_window(self) -> None:
+        self.setWindowTitle(f"{UI.title} · {UI.course}")
+        self.setWindowIcon(QIcon(str(resource_path("assets/icons/app.png"))))
+        self.setMinimumSize(1000, 680)
+        self.resize(1280, 800)
+        geometry = self.settings.geometry()
+        if not geometry.isEmpty():
+            self.restoreGeometry(geometry)
+        self.setAcceptDrops(True)
+        self.statusBar().showMessage(UI.ready)
+        qt = QApplication.instance()
+        if qt is not None:
+            qt.installEventFilter(self)
+
+    def _action(self, menu, key: str, title: str, shortcut: str, callback) -> QAction:
+        action = QAction(title, self)
+        if shortcut:
+            action.setShortcut(QKeySequence(shortcut))
+        action.setStatusTip(title)
+        action.triggered.connect(callback)
+        menu.addAction(action)
+        self.actions[key] = action
+        return action
+
+    def _build_menus(self) -> None:
+        self.actions: dict[str, QAction] = {}
+        file_menu = self.menuBar().addMenu(UI.file_menu)
+        for key, title, keys, callback in (("open", UI.load_puzzle, "Ctrl+O", self.load_puzzle),
+            ("screenshot", UI.screenshot, "Ctrl+Shift+S", self._screenshot),
+            ("export", UI.export_trace, "", self._export),
+            ("home", UI.main_menu, "", self._return_home), ("quit", UI.quit, "Ctrl+Q", self.close)):
+            self._action(file_menu, key, title, keys, callback)
+        game_menu = self.menuBar().addMenu(UI.game_menu)
+        for key, title, keys, callback in (("restart", UI.restart, "Ctrl+R", self._restart),
+            ("hint", UI.hint, "Ctrl+H", self._hint), ("auto", UI.auto_solve, "", self.controller.toggle_auto),
+            ("step", UI.step, "", self.controller.manual_step), ("pause", UI.menu, "Ctrl+M", self._toggle_pause)):
+            self._action(game_menu, key, title, keys, callback)
+        view_menu = self.menuBar().addMenu(UI.view_menu)
+        self._action(view_menu, "presentation", UI.presentation, "F11", self.toggle_presentation).setCheckable(True)
+        self._font_menu(view_menu)
+        self._appearance_menu(view_menu)
+        self._action(view_menu, "faces", UI.reload_faces, "Ctrl+Shift+R", self.faces.reload)
+        help_menu = self.menuBar().addMenu(UI.help_menu)
+        self._action(help_menu, "howto", UI.how_to, "F1", lambda: self.show_page("howto"))
+        self._action(help_menu, "shortcuts", UI.shortcuts, "", self._show_shortcuts)
+        self._action(help_menu, "about", UI.about, "", lambda: self.show_page("about"))
+        self._shortcuts = []
+        for key, callback in (("Space", self._space), ("Esc", self._escape)):
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.setAutoRepeat(False)
+            shortcut.activated.connect(callback)
+            self._shortcuts.append(shortcut)
+        self._shortcuts[0].setEnabled(False)
+
+    def _appearance_menu(self, view_menu) -> None:
+        menu = view_menu.addMenu("Appearance")
+        group = QActionGroup(self)
+        group.setExclusive(True)
+        self._theme_actions: dict[str, QAction] = {}
+        for mode in ("system", "light", "dark"):
+            action = QAction(mode.title(), self)
+            action.setCheckable(True)
+            action.setChecked(str(self.settings.get("theme", "system")).lower() == mode)
+            action.triggered.connect(lambda checked=False, m=mode: self.settings.set("theme", m))
+            group.addAction(action)
+            menu.addAction(action)
+            self._theme_actions[mode] = action
+        self._action(view_menu, "toggle_theme", "Toggle Theme", "Ctrl+Shift+D", self.toggle_theme)
+
+    def toggle_theme(self) -> None:
+        target = "light" if THEME.current.is_dark else "dark"
+        self.settings.set("theme", target)
+
+    def _font_menu(self, view_menu) -> None:
+        menu = view_menu.addMenu(UI.font_scale)
+        group = QActionGroup(self)
+        group.setExclusive(True)
+        self._font_actions: dict[str, QAction] = {}
+        for value in ("small", "normal", "large"):
+            action = QAction(getattr(UI, value), self)
+            action.setCheckable(True)
+            action.setChecked(self.settings.get("font_scale") == value)
+            action.triggered.connect(lambda checked=False, size=value: self.settings.set("font_scale", size))
+            group.addAction(action)
+            menu.addAction(action)
+            self._font_actions[value] = action
+
+    def _wire_actions(self) -> None:
+        self.home.navigate.connect(self._home_action)
+        self.select.start_requested.connect(self._start_new)
+        self.select.load_requested.connect(self.load_puzzle)
+        for page in (self.select, self.howto, self.settings_page, self.about):
+            page.back_requested.connect(self._go_back)
+        game = self.game
+        game.verdict_requested.connect(self.controller.apply_verdict)
+        game.hint_requested.connect(self._hint)
+        game.step_requested.connect(self.controller.manual_step)
+        game.auto_requested.connect(self.controller.toggle_auto)
+        game.restart_requested.connect(self._restart)
+        game.load_requested.connect(self.load_puzzle)
+        game.toolbar.theme_button.clicked.connect(self.toggle_theme)
+        game.menu_requested.connect(self._toggle_pause)
+        game.screenshot_requested.connect(self._screenshot)
+        game.export_requested.connect(self._export)
+        game.toolbar.speed_changed.connect(self.controller.set_delay)
+        game.paused_overlay.action.connect(self._pause_action)
+        game.paused_overlay.size_changed.connect(self._change_size)
+
+    def _wire_controller(self) -> None:
+        c = self.controller
+        c.state_changed.connect(self._state_changed)
+        c.verdict_finished.connect(self._verdict_finished)
+        c.hint_received.connect(self._hint_received)
+        c.clue_used.connect(self._clue_used)
+        c.trace_line.connect(self.game.trace.record)
+        c.error_occurred.connect(self._show_error)
+        c.busy_changed.connect(self._busy_changed)
+        c.auto_changed.connect(self._auto_changed)
+        c.stats.changed.connect(self.game.toolbar.update_stats)
+        c.terminal_reached.connect(self._terminal)
+        c.session_started.connect(self._session_started)
+        c.no_progress.connect(lambda: self.game.banner.show_status("INFO", UI.no_step))
+        self.faces.reloaded.connect(self._faces_reloaded)
+
+    def _home_action(self, action: str) -> None:
+        routes = {"play": "select", "continue": "game", "howto": "howto", "settings": "settings", "about": "about"}
+        if action in routes:
+            if action == "play":
+                self._pending_auto = False
+            self.show_page(routes[action])
+        elif action == "watch":
+            self._pending_auto = True
+            self.show_page("select")
+        elif action == "load":
+            self.load_puzzle()
+        elif action == "theme":
+            self.toggle_theme()
+        elif action == "quit":
+            self.close()
+
+    def show_page(self, name: str) -> None:
+        if name == "game" and self.controller.state is None and not self.controller.busy:
+            return
+        self.game.close_popover()
+        if name != self.current_page:
+            self._back_page = self.current_page
+        self.controller.set_paused(name != "game" or self.pause_open)
+        self._stop_fade()
+        self.current_page = name
+        if name == "home" and not self.controller.busy:
+            self._pending_auto = False
+        self._shortcuts[0].setEnabled(name == "game" and not self.pause_open)
+        if name == "select":
+            self.select.sync_settings()
+        self.stack.setCurrentWidget(self.pages[name])
+        if name == "settings":
+            self.settings_page.panel.refresh_best()
+        if not self.preferences.get("reduced_motion", False):
+            self._fade_in(self.pages[name])
+        if name == "game" and self.pause_open:
+            self.game.show_pause()
+
+    def _go_back(self) -> None:
+        target = self._back_page if self._back_page != self.current_page else "home"
+        self.show_page(target)
+
+    def _fade_in(self, page: QWidget) -> None:
+        effect = QGraphicsOpacityEffect(page)
+        page.setGraphicsEffect(effect)
+        self._fade_page = page
+        animation = QPropertyAnimation(effect, b"opacity", self)
+        animation.setDuration(160)
+        animation.setStartValue(0.0)
+        animation.setEndValue(1.0)
+        self._fade = animation
+        animation.finished.connect(self._stop_fade)
+        animation.start()
+
+    def _stop_fade(self) -> None:
+        if self._fade is not None:
+            self._fade.stop()
+            self._fade.deleteLater()
+            self._fade = None
+        if self._fade_page is not None:
+            self._fade_page.setGraphicsEffect(None)
+            self._fade_page = None
+
+    @staticmethod
+    def _seed_value(value: str) -> int:
+        try:
+            return int(value)
+        except ValueError:
+            return int.from_bytes(hashlib.sha256(value.encode("utf-8")).digest()[:8], "big")
+
+    def _start_new(self, size: int, seed: str, difficulty: str) -> None:
+        if self.controller.busy or not self._confirm_discard():
+            return
+        self.pause_open = False
+        self.game.hide_pause()
+        self.controller.set_paused(False)
+        if self.controller.new_game(size, self._seed_value(seed), difficulty):
+            self.show_page("game")
+
+    def _state_changed(self, state: PublicState) -> None:
+        self.game.render_state(state)
+        self.home.set_continue(state.terminal is None)
+        key = (state.puzzle_name, state.size)
+        if self._notice_key != key:
+            notice = UI.extra_size.format(size=state.size) if state.size not in (3, 4, 5) else UI.ready
+            self.statusBar().showMessage(notice, 7000)
+            self._notice_key = key
+        if self._pending_auto:
+            self._pending_auto = False
+            QTimer.singleShot(0, self.controller.toggle_auto)
+
+    def _session_started(self) -> None:
+        self.game.trace.clear()
+        self.game.clear_highlight()
+        self.game.banner.show_status("INFO", UI.ready)
+        if self.controller.state is not None:
+            self.game.board.render_board(self.controller.state, force=True)
+
+    def _verdict_finished(self, result: VerdictResult) -> None:
+        self.game.banner.show_status(result.outcome, result.message)
+        if result.outcome != "ACCEPTED":
+            self.game.board.shake_cell(result.coord)
+
+    def _hint_received(self, hint: HintResult) -> None:
+        self._clue_used(hint.clue_id or "", hint.coord or "")
+        self.game.banner.show_status("INFO", hint.reason)
+
+    def _clue_used(self, clue_id: str, coord: str) -> None:
+        state = self.controller.state
+        if state is not None:
+            clue = next((c for c in state.revealed_clues if c.id == clue_id), None)
+            if clue is not None:
+                self.game.select_clue(clue)
+        if coord:
+            self.game.board.pulse_cell(coord)
+
+    def _hint(self) -> None:
+        if self.pause_open:
+            self._resume()
+        self.controller.hint()
+
+    def _restart(self) -> None:
+        if self.controller.state is None or self.controller.busy or not self._confirm_discard():
+            return
+        self._resume()
+        self.controller.restart()
+        self.show_page("game")
+
+    def _toggle_pause(self) -> None:
+        if self.current_page != "game" or self.controller.state is None:
+            return
+        if self.pause_open:
+            self._resume()
+        else:
+            self.pause_open = True
+            self._shortcuts[0].setEnabled(False)
+            self.controller.set_paused(True)
+            self.game.show_pause()
+
+    def _resume(self) -> None:
+        self.pause_open = False
+        self._shortcuts[0].setEnabled(self.current_page == "game")
+        self.game.hide_pause()
+        self.controller.set_paused(self.current_page != "game")
+
+    def _pause_action(self, action: str) -> None:
+        callbacks = {"resume": self._resume, "restart": self._restart, "hint": self._hint,
+            "new": lambda: self.show_page("select"), "settings": self._pause_settings,
+            "howto": lambda: self.show_page("howto"), "screenshot": self._screenshot,
+            "export": self._export, "home": self._return_home, "quit": self.close}
+        callbacks[action]()
+
+    def _change_size(self, size: int) -> None:
+        self._start_new(size, str(self.settings.get("seed", "42")), str(self.settings.get("default_difficulty", "easy")))
+
+    def _space(self) -> None:
+        focused = QApplication.focusWidget()
+        if isinstance(focused, QPushButton):
+            focused.click()
+            return
+        if self.current_page != "game" or self.game.is_popover_open or self.pause_open:
+            return
+        if self.controller.auto_timer.isActive():
+            self.controller.stop_auto()
+            return
+        focused = QApplication.focusWidget()
+        card = next((c for c in self.game.board.cards.values() if c is focused), None)
+        if card is not None:
+            self.game.show_popover(card.cell.coord)
+        else:
+            self.controller.manual_step()
+
+    def _escape(self) -> None:
+        if self.game.close_popover():
+            return
+        if self.pause_open:
+            self._resume()
+        elif self.current_page != "game":
+            self._go_back()
+        elif self.game.board.has_highlight:
+            self.game.clear_highlight()
+        else:
+            self._toggle_pause()
+
+    def _terminal(self, outcome: str) -> None:
+        self.game.banner.show_status(outcome, UI.solved_message if outcome == "SOLVED" else UI.inconsistent_message)
+        self.game.trace.record(f"{outcome} | {self.game.banner.message_label.text()}")
+        if outcome != "SOLVED":
+            return
+        state = self.controller.state
+        if state is None:
+            return
+        stats = self.controller.stats.snapshot()
+        self.settings.record_best(state.size, float(stats["elapsed"]))
+        stats.update(size=state.size, best_time=f"{self.settings.best_time(state.size):.1f}s")
+        if self.result_dialog is not None:
+            self.result_dialog.close()
+        self.result_dialog = ResultDialog(stats, self)
+        self.result_dialog.action.connect(self._result_action)
+        self._open_modal(self.result_dialog)
+
+    def _result_action(self, action: str) -> None:
+        if action == "export":
+            self._export()
+            return
+        if action == "again":
+            self._restart()
+        elif action == "new":
+            self.show_page("select")
+        elif action == "home":
+            self.show_page("home")
+
+    def load_puzzle(self, path: str | Path | None = None) -> None:
+        if self.controller.busy:
+            return
+        if not path:
+            paused = self._pause_for_dialog()
+            try:
+                path, _ = QFileDialog.getOpenFileName(self, UI.load_puzzle, str(resource_path("mock/puzzles")), UI.puzzle_filter)
+            finally:
+                self._restore_dialog_pause(paused)
+        if not path or not self._confirm_discard():
+            return
+        self.pause_open = False
+        self.game.hide_pause()
+        self.controller.set_paused(False)
+        if self.controller.load(path):
+            self.show_page("game")
+
+    def save_screenshot(self, path: Path | None = None) -> Path:
+        if self.controller.state is None:
+            raise ValueError(UI.no_step)
+        destination = save_screenshot(self.game, path)
+        self.statusBar().showMessage(UI.saved.format(path=destination), 6000)
+        self.game.trace.record(UI.saved.format(path=destination))
+        return destination
+
+    def _screenshot(self) -> None:
+        try:
+            self.save_screenshot()
+        except (OSError, ValueError) as exc:
+            self._show_error(str(exc))
+
+    def _export(self) -> None:
+        paused = self._pause_for_dialog()
+        try:
+            path, _ = QFileDialog.getSaveFileName(self, UI.export_trace, "griductive-trace.txt", UI.trace_filter)
+        finally:
+            self._restore_dialog_pause(paused)
+        if path:
+            try:
+                destination = export_trace(self.game.trace.entries, path)
+                self.statusBar().showMessage(UI.saved.format(path=destination), 6000)
+            except OSError as exc:
+                self._show_error(str(exc))
+
+    def _confirm_discard(self) -> bool:
+        state = self.controller.state
+        if state is None or state.terminal is not None:
+            return True
+        paused = self._pause_for_dialog()
+        dialog = ConfirmDialog(parent=self)
+        try:
+            return dialog.exec() == QDialog.DialogCode.Accepted
+        finally:
+            dialog.deleteLater()
+            self._restore_dialog_pause(paused)
+
+    def _return_home(self) -> None:
+        if self._confirm_discard():
+            self.pause_open = False
+            self.game.hide_pause()
+            self.show_page("home")
+
+    def _pause_settings(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle(UI.settings)
+        dialog.setModal(True)
+        dialog.resize(580, 580)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(SettingsPanel(self.settings))
+        self._settings_dialog = dialog
+        self._open_modal(dialog)
+
+    def _show_shortcuts(self) -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle(UI.shortcuts)
+        box.setText(UI.shortcuts_text)
+        box.setModal(True)
+        self._error_dialog = box
+        self._open_modal(box)
+
+    def _show_error(self, message: str) -> None:
+        logging.getLogger(__name__).error("%s", message)
+        if self.current_page == "game" and self.controller.state is None:
+            self.show_page("home")
+        box = QMessageBox(QMessageBox.Icon.Critical, UI.error, message, QMessageBox.StandardButton.Ok, self)
+        box.setModal(True)
+        self._error_dialog = box
+        self._open_modal(box)
+
+    def _pause_for_dialog(self) -> bool:
+        paused = self.controller.paused
+        self.controller.set_paused(True)
+        return paused
+
+    def _restore_dialog_pause(self, paused: bool) -> None:
+        if not self._closing:
+            self.controller.set_paused(paused or self.current_page != "game" or self.pause_open)
+
+    def _open_modal(self, dialog: QDialog) -> None:
+        self._dialog_pauses[dialog] = self._pause_for_dialog()
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.finished.connect(self._dialog_finished)
+        dialog.show()
+
+    def _dialog_finished(self, result: int) -> None:
+        dialog = self.sender()
+        paused = self._dialog_pauses.pop(dialog, True)
+        if dialog is self.result_dialog:
+            self.result_dialog = None
+        if dialog is self._error_dialog:
+            self._error_dialog = None
+        if dialog is self._settings_dialog:
+            self._settings_dialog = None
+        self._restore_dialog_pause(paused)
+
+    def _busy_changed(self, busy: bool) -> None:
+        self.game.set_busy(busy)
+        for key in ("open", "restart", "hint", "auto", "step"):
+            self.actions[key].setEnabled(not busy)
+        if busy:
+            self._busy_delay.start()
+        else:
+            self._busy_delay.stop()
+            self.game.busy_overlay.hide()
+
+    def _show_busy(self) -> None:
+        if self.controller.busy and self.current_page == "game":
+            self.game.busy_overlay.setGeometry(self.game.rect())
+            self.game.busy_overlay.show()
+            self.game.busy_overlay.raise_()
+
+    def _auto_changed(self, active: bool) -> None:
+        self.game.toolbar.set_auto(active)
+        self.actions["auto"].setText(UI.pause if active else UI.auto_solve)
+
+    def _resolve_theme(self) -> Theme:
+        pref = str(self.settings.get("theme", "system")).lower()
+        if pref == "dark":
+            return DARK_THEME
+        if pref == "light":
+            return LIGHT_THEME
+        hints = QGuiApplication.styleHints()
+        if hasattr(hints, "colorScheme"):
+            if hints.colorScheme() == Qt.ColorScheme.Dark:
+                return DARK_THEME
+            if hints.colorScheme() == Qt.ColorScheme.Light:
+                return LIGHT_THEME
+        palette = QGuiApplication.palette()
+        bg_col = palette.window().color()
+        lum = (0.2126 * bg_col.red() + 0.7152 * bg_col.green() + 0.0722 * bg_col.blue()) / 255.0
+        return DARK_THEME if lum < 0.4 else LIGHT_THEME
+
+    def _apply_settings(self, key: str = "", value: object = None) -> None:
+        active_theme = self._resolve_theme()
+        theme_changed = (THEME.current.name != active_theme.name)
+        set_active_theme(active_theme)
+        if theme_changed:
+            self.faces.clear_scaled()
+        self.setStyleSheet(build_stylesheet(active_theme, font_scale=str(self.preferences.get("font_scale", "normal"))))
+        self.game.update_theme()
+        self.game.apply_settings()
+        for scale, action in self._font_actions.items():
+            action.setChecked(self.settings.get("font_scale", "normal") == scale)
+        for mode, action in getattr(self, "_theme_actions", {}).items():
+            action.setChecked(str(self.settings.get("theme", "system")).lower() == mode)
+        if hasattr(self.game.toolbar, "apply_settings"):
+            self.game.toolbar.apply_settings()
+        if key in ("auto_delay", "reset", ""):
+            delay = int(self.settings.get("auto_delay", 600))
+            self.controller.set_delay(delay)
+            self.game.toolbar.speed_slider.setValue(delay)
+        if key in ("default_size", "default_difficulty", "seed", "reset"):
+            self.select.sync_settings()
+        if self.preferences.get("reduced_motion", False):
+            self._stop_fade()
+
+    def toggle_presentation(self) -> None:
+        self.preferences.presentation = not self.preferences.presentation
+        active = self.preferences.presentation
+        self.actions["presentation"].setChecked(active)
+        self.menuBar().setVisible(not active)
+        self.statusBar().setVisible(not active)
+        self.game.set_presentation(active)
+        self._apply_settings()
+        self.showFullScreen() if active else self.showNormal()
+
+    def _faces_reloaded(self) -> None:
+        for card in self.game.board.cards.values():
+            card.update()
+        self.statusBar().showMessage(UI.reload_faces, 4000)
+
+    def eventFilter(self, watched, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.KeyPress and isinstance(watched, QPushButton) and self.isAncestorOf(watched):
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                watched.click()
+                return True
+        if event.type() == QEvent.Type.ToolTip and not self.preferences.get("tooltips", True):
+            return True
+        return super().eventFilter(watched, event)
+
+    def dragEnterEvent(self, event) -> None:
+        urls = event.mimeData().urls()
+        if len(urls) == 1 and urls[0].isLocalFile() and urls[0].toLocalFile().lower().endswith(".json"):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event) -> None:
+        urls = event.mimeData().urls()
+        if len(urls) == 1 and urls[0].isLocalFile():
+            self.load_puzzle(urls[0].toLocalFile())
+            event.acceptProposedAction()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if not self._closing and not self._confirm_discard():
+            event.ignore()
+            return
+        self._closing = True
+        self._stop_fade()
+        self._busy_delay.stop()
+        self.controller.shutdown()
+        self.game.close_popover()
+        if self.preferences.presentation:
+            self.showNormal()
+        self.settings.save_geometry(self.saveGeometry())
+        qt = QApplication.instance()
+        if qt is not None:
+            qt.removeEventFilter(self)
+        event.accept()
