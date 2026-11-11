@@ -76,10 +76,10 @@
 
 ### 4. Checklist hoàn thành Phase 1
 
-- [ ] Nhắc TV5 và cùng TV3 chốt chuẩn JSON Schema cho `clue` và `region` (Hạn chót: Thứ Hai, 09/11).
-- [ ] Cài đặt xong `VarManager` (ánh xạ 2 chiều `coord <-> var_id`, tách biệt biến phụ trợ, thống kê stats).
-- [ ] Cài đặt xong `CNFEncoder` cho đủ 6 mẫu cốt lõi (`FACT`, `SAME`, `DIFFERENT`, `EXACTLY`, `AT_LEAST`, `AT_MOST`, hỗ trợ từ khóa `NO` và xử lý edge cases $k=0, k=m$).
-- [ ] Cài đặt `encode_verdict` và `build_kb` đúng giao thức chỉ nhận tri thức công khai.
-- [ ] Cài đặt xong `DirectSemanticEvaluator` cho cả 6 mẫu cốt lõi.
-- [ ] Viết bộ unit test `tests/test_encoder.py` kiểm tra vét cạn bảng chân trị trên tất cả các kích thước vùng $m \in [1..8]$ và đảm bảo `pytest` pass 100%.
+- [x] Nhắc TV5 và cùng TV3 chốt chuẩn JSON Schema cho `clue` và `region` (Hạn chót: Thứ Hai, 09/11).
+- [x] Cài đặt xong `VarManager` (ánh xạ 2 chiều `coord <-> var_id`, tách biệt biến phụ trợ, thống kê stats).
+- [x] Cài đặt xong `CNFEncoder` cho đủ 6 mẫu cốt lõi (`FACT`, `SAME`, `DIFFERENT`, `EXACTLY`, `AT_LEAST`, `AT_MOST`, hỗ trợ từ khóa `NO` và xử lý edge cases $k=0, k=m$).
+- [x] Cài đặt `encode_verdict` và `build_kb` đúng giao thức chỉ nhận tri thức công khai.
+- [x] Cài đặt xong `DirectSemanticEvaluator` cho cả 6 mẫu cốt lõi.
+- [x] Viết bộ unit test `tests/test_encoder.py` kiểm tra vét cạn bảng chân trị trên tất cả các kích thước vùng $m \in [1..8]$ và đảm bảo `pytest` pass 100%.
 - [ ] Tạo Pull Request từ `feature/logic-cnf` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.
