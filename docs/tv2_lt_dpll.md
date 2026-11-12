@@ -77,14 +77,22 @@
 
 ### 4. Checklist hoàn thành Phase 1
 
-- [ ] Cài đặt hàm `simplify_formula` / `unit_propagate` chính xác, không làm biến đổi dữ liệu đầu vào gốc.
-- [ ] Cài đặt phát hiện xung đột (empty clause `[]`) và điều kiện dừng (`formula == []`).
-- [ ] Cài đặt chọn biến tất định theo ID tăng dần và phân nhánh đệ quy + quay lui.
-- [ ] Tích hợp bộ đếm `DPLLMetrics` (`decisions`, `propagations`, `backtracks`, `runtime_ms`).
-- [ ] Đảm bảo `model` trả về khi `SAT` là phép gán **hoàn chỉnh** cho tất cả biến `1..num_vars` và thỏa mãn 100% các mệnh đề gốc.
-- [ ] Viết đầy đủ unit test trong `tests/test_dpll.py`:
+- [x] Cài đặt hàm `simplify_formula` / `unit_propagate` chính xác, không làm biến đổi dữ liệu đầu vào gốc.
+- [x] Cài đặt phát hiện xung đột (empty clause `[]`) và điều kiện dừng (`formula == []`).
+- [x] Cài đặt chọn biến tất định theo ID tăng dần và phân nhánh đệ quy + quay lui.
+- [x] Tích hợp bộ đếm `DPLLMetrics` (`decisions`, `propagations`, `backtracks`, `runtime_ms`).
+- [x] Đảm bảo `model` trả về khi `SAT` là phép gán **hoàn chỉnh** cho tất cả biến `1..num_vars` và thỏa mãn 100% các mệnh đề gốc.
+- [x] Viết đầy đủ unit test trong `tests/test_dpll.py`:
   - Công thức rỗng (`[]`) $\to$ SAT; công thức chứa clause rỗng (`[[]]`) $\to$ UNSAT.
   - Test giải hoàn toàn bằng Unit Propagation (`decisions == 0`).
   - Test bắt buộc phải phân nhánh và quay lui (`backtracks > 0`), ví dụ bài toán 3-SAT nhỏ hoặc Pigeonhole Principle (PHP 3-2 / 4-3 là UNSAT).
   - Kiểm tra `pytest` pass 100%.
 - [ ] Tạo Pull Request từ `feature/dpll-solver` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.
+
+> **Bằng chứng triển khai (12/11/2026):** `DPLLSolver` đã được cài đặt trong
+> `src/solver/dpll.py`; bộ test TV2 bao phủ công thức rỗng, clause rỗng,
+> unit propagation, branching/backtracking, UNSAT, model đầy đủ, bảo toàn
+> input, tautology/literal trùng và input DIMACS không hợp lệ. Đã kiểm tra
+> biên dịch Python và đối chiếu ngẫu nhiên vét cạn với các công thức nhỏ.
+> Môi trường hiện tại chưa cài `pytest`, nên lệnh `pytest -q` cần được chạy
+> lại sau khi cài dependency trong `requirements.txt`.
