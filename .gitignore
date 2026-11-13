@@ -227,3 +227,6 @@ __marimo__/
 screenshots/
 logs/
 .DS_Store
+
+# Local course specification copied from the surrounding workspace
+docs/Game Specs.pdf
