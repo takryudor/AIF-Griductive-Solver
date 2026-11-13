@@ -14,6 +14,75 @@
 <!-- Không xóa comment này                                                  -->
 <!-- ====================================================================== -->
 
+## Phase 2: Tích hợp Backend Thật (GameEngine & LogicAgent), Highlight Extensions & Tư liệu Báo cáo
+
+- **Deadline:** **Thứ Bảy, 21/11/2026 — 23:59** _(CODE FREEZE TOÀN BỘ DỰ ÁN)_
+- **Ghi nhận tiến độ:** _Hoàng đã hoàn thành vượt tiến độ phần lớn kiến trúc GUI ngay từ Phase 1 (full responsive layout, Dark/Light theme, 56 avatars cắt nền, Menu, Settings, Dialogs, và controller 6 methods chuẩn). Vì vậy, khối lượng task Phase 2 của Hoàng được phân bổ **nhẹ hơn** các bạn khác, tập trung chủ yếu vào việc kết nối Backend thật và chuẩn bị tư liệu cho Phase 3 (Video Demo)._
+- **Mục tiêu Phase 2:** Chuyển đổi từ `mock_backend.py` sang `RealBackend` kết nối trực tiếp với `GameEngine` và `LogicAgent` của TV3, bổ sung tính năng highlight 2 màu cho manh mối `COMPARE_COUNT`, chụp ảnh giao diện chất lượng cao cho Báo cáo LaTeX, và lên kịch bản quay Video Demo.
+
+### 1. Các file liên quan trong Phase 2
+
+- `src/gui/core/` (hoặc `src/gui/app.py`) — Chuyển đổi sang `RealBackend` gọi `GameEngine` và `LogicAgent`.
+- `src/gui/widgets/` — Bổ sung highlight 2 màu phân biệt khi click vào manh mối `COMPARE_COUNT`.
+- Hình ảnh tư liệu GUI tải lên thư mục `img/` trên trang Prism (hoặc gửi TV1/TV5 chèn vào Báo cáo LaTeX).
+
+### 2. Chi tiết nhiệm vụ & Định hướng triển khai (Task tinh gọn)
+
+#### A. Ghép nối Backend Thật (RealBackend)
+
+1. **Thay thế Mock bằng Real:** Trong `src/gui/core/` (hoặc nơi định nghĩa `GameBackend`), tạo `RealBackend` kế thừa hoặc thay thế `MockBackend`.
+2. **Ánh xạ 6 hàm chuẩn đã có:**
+   - `load(path)`: Gọi `Board.from_json(path)` và khởi tạo `GameEngine`, `LogicAgent`.
+   - `get_public_state()`: Gọi `engine.get_public_state()`.
+   - `restart()`: Gọi `engine.restart()`.
+   - `apply_verdict(coord, role)`: Gọi `agent.verify_or_apply_verdict(coord, role)` hoặc `engine.apply_proved_verdict()`. Bắt lỗi `NOT_PROVABLE` hoặc `CONTRADICTED` để hiển thị banner cảnh báo như Phase 1.
+   - `hint()`: Gọi `agent.hint()`, làm nổi bật ô được gợi ý và clue liên quan.
+   - `auto_solve_step()`: Gọi `agent.step()`, tự động lật thẻ tiếp theo trên bàn cờ.
+3. **Giữ nguyên Worker Thread:** Cơ chế chạy ngầm qua `QThread` / `Worker` đã làm rất tốt ở Phase 1 cần tiếp tục giữ nguyên để khi giải các lưới lớn ($4\times4, 5\times5$), GUI không bị khựng/lag.
+
+#### B. Highlight Trực quan cho 2 Extensions (TV1 & TV2)
+
+- Khi người dùng click vào manh mối `COMPARE_COUNT(region_1, op, region_2)`:
+  - Highlight đồng thời cả 2 vùng trên bàn cờ với 2 màu viền khác nhau (ví dụ: `region_1` viền Xanh dương, `region_2` viền Cam/Tím).
+- Khi click vào manh mối `PARITY(region, parity)`: Highlight vùng tương tự các manh mối đếm thông thường.
+
+#### C. Chụp ảnh Giao diện & Chuẩn bị Kịch bản Video Demo
+
+1. **Ảnh chụp Báo cáo:** Chụp các ảnh màn hình sắc nét:
+   - Giao diện bàn cờ $3\times3, 4\times4$ ở chế độ Dark và Light.
+   - Trạng thái các thẻ bài (Úp mặt, Criminal đỏ, Innocent xanh).
+   - Banner thông báo lỗi `NOT_PROVABLE` và `CONTRADICTED`.
+   - Hoạt ảnh khi đang `Auto Solve` và khi hoàn thành `SOLVED`.
+   - Tải ảnh vào thư mục `img/` trên trang Prism để TV1 và TV5 chèn vào bài viết.
+2. **Kịch bản Video Demo (Chuẩn bị cho Phase 3 — 10% điểm):**
+   - Lên outline kịch bản quay video (thời lượng 5–10 phút).
+   - Các cảnh quay dự kiến: Giới thiệu giao diện $\to$ Chơi thủ công (đoán sai bắt lỗi, đoán đúng lật thẻ) $\to$ Bấm Hint $\to$ Chạy Auto Solve tự động giải bàn cờ.
+
+---
+
+### 3. Ma trận Phụ thuộc & Tránh xung đột (Blockers & Dependencies)
+
+- ⏳ **Ai đang block mình?:**
+  - **TV3 (Phạm Anh Tuấn):** TV4 cần `LogicAgent` của TV3 để gắn vào `RealBackend`. (Trong lúc TV3 code, TV4 vẫn có thể dùng Mock để test highlight `COMPARE_COUNT`).
+- ⚠️ **Mình có đang block ai không?:**
+  - TV4 gửi ảnh giao diện cho TV1 & TV5 đưa vào Báo cáo LaTeX.
+- 🛡️ **Quy tắc cô lập vùng code:**
+  - TV4 tiếp tục thao tác độc lập trong `src/gui/`.
+
+---
+
+### 4. Checklist hoàn thành Phase 2 (Rút gọn)
+
+- [ ] Tạo `RealBackend` kết nối `GameEngine` và `LogicAgent` của TV3 qua 6 hàm chuẩn.
+- [ ] Kiểm tra nút `Hint` và `Auto Solve` hoạt động chính xác với Agent thật.
+- [ ] Bổ sung hiệu ứng highlight 2 màu cho manh mối mở rộng `COMPARE_COUNT`.
+- [ ] Chụp bộ ảnh màn hình GUI chất lượng cao đưa vào thư mục `img/` trên trang Prism (hoặc gửi TV1 & TV5).
+- [ ] Soạn thảo dàn ý kịch bản Video Demo cho Phase 3.
+
+> 💡 **Nhắc nhở:** Sau khi hoàn thành toàn bộ checklist trên, tiến hành tạo Pull Request từ `feature/gui-app` vào `develop` để chốt Code Freeze trước **23:59 Thứ Bảy, 21/11/2026**.
+
+---
+
 ## Phase 1: Thiết kế Layout & Xây dựng Khung Giao diện Cơ bản (Mock UI)
 
 - **Deadline:** **Thứ Bảy, 14/11/2026 — 23:59** _(Chốt tiến độ T7 hàng tuần)_
@@ -23,7 +92,7 @@
 
 - [x] Task 1: Loader dùng duy nhất cấu trúc `puzzle_id`, `size`, `cells`; ánh xạ `role` → nghề nghiệp, `description` → nội dung clue, `secret_role` → verdict chữ thường. Chỉ công khai verdict và clue của ô có `is_revealed_initially=true` trong KB₀.
 - [x] Kiểm chứng trực tiếp đủ 6 loại clue và 4 vùng theo quy ước `params` trong `docs/tv5_td_qa.md`; 3 fixture GUI 3×3/4×4/5×5 đã chuyển schema, nạp và Auto Solve tới `SOLVED`, Restart trả đúng KB₀.
-- [ ] Nghiệm thu toàn bộ puzzle chính thức 3×3/4×4: checkout hiện chỉ có `.gitkeep`, chưa có `docs/puzzle_schema.md` hay `0_docs/implementation_plan.md`. Không coi việc kiểm tra fixture GUI là nghiệm thu dữ liệu TV5.
+- [ ] Nghiệm thu toàn bộ puzzle chính thức 3×3/4×4: checkout hiện chỉ có `.gitkeep`, chưa có `docs/puzzle_schema.md`. Không coi việc kiểm tra fixture GUI là nghiệm thu dữ liệu TV5.
 - [x] Task 2: Xóa launcher gốc, `requirements-dev.txt`, `src/gui/PLAN.md`, `src/gui/IMPLEMENTATION.md`; gộp hướng dẫn cần thiết vào `src/gui/README.md`. `README.md` và `requirements.txt` gốc đã giống hệt local `develop`, không cần đổi nội dung. Lưu ý baseline `develop` hiện đã có phần GUI và PySide6 trong hai file này.
 - [x] Task 3: Xóa toàn bộ `tests/gui/` (14 module test và `__init__.py`); giữ duy nhất smoke nhẹ `src/gui/tools/smoke_gui.py`, không phụ thuộc pytest-qt, tự dùng offscreen khi không có display. Smoke đã qua navigation, Load 3×3/4×4/5×5, highlight, Dark/Light, Hint, Step, Restart; không sinh ảnh hay báo cáo trong repo.
 - [x] Task 4: Giữ `mock_backend.py`, `mock_entailment.py`, `puzzle_factory.py` để demo độc lập và đóng băng sau thay đổi schema/rút gọn. Đối chiếu Git xác nhận `mock_entailment.py`, `core/backend.py` (6 hàm) và worker `core/game_controller.py` không đổi. Phase 2 thay mock bằng GameEngine + LogicAgent của TV3.
@@ -90,8 +159,8 @@ Chia cửa sổ thành 3 khu vực trực quan:
 - [x] Dựng khu vực danh sách manh mối công khai; cài đặt hàm `highlight_cells(coords)` khi click vào manh mối.
 - [x] Dựng đầy đủ các nút bấm điều khiển (`Load`, `Restart`, `Hint`, `Auto Solve`) và khung hiển thị thông báo (`NOT_PROVABLE`, `CONTRADICTED`, `SOLVED`).
 - [x] `python -m src.gui.app` khởi động được ở Qt offscreen; smoke kiểm chứng 3×3/4×4/5×5, màn hình chính và điều khiển. Đã xem ảnh 3×3 Dark, 5×5 Light; thao tác desktop thực tế cần Hoàng kiểm tra trên máy có display.
-- [ ] Tạo Pull Request từ `feature/gui-app` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.
 
+> 💡 **Ghi chú:** Đã hoàn tất merge PR #5 vào `develop`.
 
 ### 5. Quyết định kỹ thuật và bằng chứng nghiệm thu (11/11/2026)
 
@@ -115,4 +184,4 @@ Chia cửa sổ thành 3 khu vực trực quan:
 - [x] Công cụ capture chạy được; đủ ảnh 2× cho bàn bắt buộc, thẻ và highlight.
 - [x] `docs/tv4_vh_gui.md` và `src/gui/README.md` đã cập nhật; code thừa trong các phần chạm tới đã lược bỏ.
 - [ ] Hoàng gửi Dũng (TV5) xác nhận `PySide6>=6.6,<7`, nhờ thử cài trên máy Dũng; gửi Tuấn (TV3) interface `src/gui/core/backend.py` và thống nhất adapter Phase 2. Agent không gửi tin thay.
-- [ ] Hoàng kiểm tra tương tác desktop trên máy có display và tạo PR `feature/gui-app` → `develop`. Thay đổi hiện để trong working tree, chưa commit/push/tạo PR.
+- [x] Hoàng kiểm tra tương tác desktop trên máy có display (Đã merge PR #5 vào `develop`).

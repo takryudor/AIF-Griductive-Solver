@@ -15,6 +15,74 @@
 <!-- Không xóa comment này                                                  -->
 <!-- ====================================================================== -->
 
+## Phase 2: Manh mối Mở rộng (Extensions), Tích hợp Logic KB & Viết Báo cáo Mục 2–3
+
+- **Deadline:** **Thứ Bảy, 21/11/2026 — 23:59** _(CODE FREEZE TOÀN BỘ DỰ ÁN)_
+- **Mục tiêu Phase 2:** Hoàn thiện bộ mã hóa 2 manh mối mở rộng (`PARITY` và `COMPARE_COUNT`), mở rộng `DirectSemanticEvaluator` và unit test kiểm chứng chéo 100%, hỗ trợ TV3 tích hợp `build_kb` vào vòng lặp `LogicAgent`, đồng thời hoàn thành dự thảo Báo cáo LaTeX Mục 2 (Mô hình hóa) và Mục 3 (Mã hóa CNF).
+
+### 1. Các file liên quan trong Phase 2
+
+- `src/logic/cnf_encoder.py` — Bổ sung mã hóa 2 manh mối `PARITY` và `COMPARE_COUNT`.
+- `src/logic/semantic_evaluator.py` — Bổ sung thẩm định chân trị trực tiếp cho 2 manh mối mở rộng.
+- `tests/test_encoder.py` — Bổ sung test cases kiểm chứng chéo toàn diện cho 2 extensions.
+- Báo cáo LaTeX (trên Prism): `content/02_mo_hinh_hoa.tex` — Soạn thảo Mục 2.
+- Báo cáo LaTeX (trên Prism): `content/03_ma_hoa_cnf.tex` — Soạn thảo Mục 3.
+
+### 2. Chi tiết nhiệm vụ & Định hướng triển khai
+
+#### A. Cài đặt 2 Manh mối Mở rộng (Extensions)
+
+1. **Extension 1: `PARITY(region, parity)`**
+   - `parity in {"EVEN", "ODD"}`: Số lượng Criminal trong vùng là Chẵn hoặc Lẻ.
+   - **Mã hóa CNF:** Với vùng kích thước nhỏ $|R| \le 8$, có thể dùng Direct Parity Encoding (loại bỏ các phép gán có parity trái ngược, hoặc phân tách chẵn/lẻ bằng các mệnh đề tổ hợp).
+   - Đảm bảo xử lý an toàn các trường hợp biên ($|R| = 0$, $|R| = 1$, parity chẵn khi 0 criminal).
+2. **Extension 2: `COMPARE_COUNT(region_1, op, region_2)`**
+   - `op in {"<", ">", "="}`: So sánh số tội phạm giữa hai vùng $R_1$ và $R_2$.
+   - **Mã hóa CNF:** Với $|R_1|, |R_2| \le 8$, duyệt qua các cặp $(k_1, k_2)$ vi phạm điều kiện $(k_1 \text{ op } k_2)$ để sinh mệnh đề cấm $\neg (C(R_1) = k_1 \land C(R_2) = k_2)$.
+   - Đảm bảo xử lý đúng khi hai vùng có ô giao nhau.
+
+#### B. Direct Semantic Evaluator & Cross-Validation
+
+- Cập nhật `DirectSemanticEvaluator.evaluate_clue` để tính chân trị trực tiếp cho `PARITY` và `COMPARE_COUNT`.
+- Trong `tests/test_encoder.py`: Viết exhaustive test kiểm tra mọi phép gán Boolean trên các vùng mẫu, khẳng định phép gán thỏa mãn CNF $\iff$ thỏa mãn Semantic Evaluator.
+
+#### C. Hỗ trợ Tích hợp LogicAgent (TV3)
+
+- Phối hợp với TV3 đảm bảo hàm `CNFEncoder.build_kb(revealed_clues, proved_verdicts)` hoạt động ổn định, hiệu năng cao khi được gọi lặp lại liên tục trong No-guess loop của `LogicAgent`.
+
+#### D. Soạn thảo Báo cáo LaTeX (Mục 2 & Mục 3)
+
+- Chuyển tải nội dung giải trình Logic vào các file `.tex` trên trang Prism (`content/02_mo_hinh_hoa.tex` và `content/03_ma_hoa_cnf.tex`):
+  - **Mục 2:** Định nghĩa biến mệnh đề $C_i$, tính tất định Row-major, quy tắc an toàn Zero-knowledge và giao thức mở thẻ $KB_t$.
+  - **Mục 3:** Trình bày dẫn xuất toán học chi tiết cho ít nhất 1 manh mối nhị phân (`SAME` / `DIFFERENT`) và 1 manh mối đếm số lượng (`EXACTLY` / `AT_LEAST` / `AT_MOST`), kèm công thức cho 2 Extensions.
+
+---
+
+### 3. Ma trận Phụ thuộc & Tránh xung đột (Blockers & Dependencies)
+
+- ⏳ **Ai đang block mình?:**
+  - **TV5 (Lê Tấn Dũng):** Cần quy ước chuẩn JSON của `PARITY` và `COMPARE_COUNT` trong `docs/puzzle_schema.md` (hoặc TV1 chủ động đề xuất schema cho TV5).
+- ⚠️ **Mình có đang block ai không?:**
+  - **TV3 (Phạm Anh Tuấn):** TV1 cần đảm bảo `build_kb` và `var_manager` giữ vững tính tương thích ngược để TV3 hoàn thiện `LogicAgent`.
+  - **TV4 (Võ Nguyễn Việt Hoàng):** Cần quy ước định dạng vùng của `COMPARE_COUNT` để TV4 cập nhật highlight 2 màu trên GUI.
+- 🛡️ **Quy tắc cô lập vùng code:**
+  - TV1 tiếp tục làm việc trong `src/logic/`, `tests/test_encoder.py`, và các file LaTeX Mục 2 & 3.
+
+---
+
+### 4. Checklist hoàn thành Phase 2
+
+- [ ] Cài đặt xong mã hóa CNF cho `PARITY` trong `cnf_encoder.py`.
+- [ ] Cài đặt xong mã hóa CNF cho `COMPARE_COUNT` trong `cnf_encoder.py`.
+- [ ] Cập nhật `semantic_evaluator.py` thẩm định trực tiếp `PARITY` và `COMPARE_COUNT`.
+- [ ] Bổ sung unit tests và cross-validation trong `tests/test_encoder.py` pass 100%.
+- [ ] Kiểm tra tương thích với `LogicAgent` của TV3 khi chạy suy luận giải câu đố.
+- [ ] Hoàn thành dự thảo Mục 2 và Mục 3 trong Báo cáo LaTeX trên trang Prism (`content/02_mo_hinh_hoa.tex`, `content/03_ma_hoa_cnf.tex`).
+
+> 💡 **Nhắc nhở:** Sau khi hoàn thành toàn bộ checklist trên, tiến hành tạo Pull Request từ `feature/logic-cnf` vào `develop` để chốt Code Freeze trước **23:59 Thứ Bảy, 21/11/2026**.
+
+---
+
 ## Phase 1: Nền tảng Biểu diễn Logic, 6 Core Clues & Semantic Evaluator
 
 - **Deadline:** **Thứ Bảy, 14/11/2026 — 23:59** _(Chốt tiến độ T7 hàng tuần)_
@@ -82,4 +150,5 @@
 - [x] Cài đặt `encode_verdict` và `build_kb` đúng giao thức chỉ nhận tri thức công khai.
 - [x] Cài đặt xong `DirectSemanticEvaluator` cho cả 6 mẫu cốt lõi.
 - [x] Viết bộ unit test `tests/test_encoder.py` kiểm tra vét cạn bảng chân trị trên tất cả các kích thước vùng $m \in [1..8]$ và đảm bảo `pytest` pass 100%.
-- [ ] Tạo Pull Request từ `feature/logic-cnf` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.
+
+> 💡 **Ghi chú:** Đã hoàn tất merge PR #6 vào `develop`.

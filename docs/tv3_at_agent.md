@@ -14,6 +14,91 @@
 <!-- Không xóa comment này                                                  -->
 <!-- ====================================================================== -->
 
+## Phase 2: Xây dựng Deductive Logic Agent, Entailment Checker, No-Guess Loop & Trace Logger
+
+- **Deadline:** **Thứ Bảy, 21/11/2026 — 23:59** _(CODE FREEZE TOÀN BỘ DỰ ÁN)_
+- **Mục tiêu Phase 2:** Xây dựng hoàn chỉnh `LogicAgent` chỉ sử dụng tri thức công khai ($KB_t$), triển khai cơ chế kiểm tra Entailment bằng DPLL Solver, vòng lặp suy luận không đoán mò (No-guess loop), kiểm tra nghiệm duy nhất (Uniqueness check), tính năng gợi ý (Hint), ghi nhật ký suy luận (`DeductionTraceLogger`), và phối hợp cùng TV4 tích hợp Agent vào GUI.
+
+### 1. Các file liên quan trong Phase 2
+
+- `src/agent/logic_agent.py` — Lớp `LogicAgent` điều phối suy luận logic, entailment checker, hint, auto-solve step.
+- `src/agent/trace_logger.py` — Lớp `DeductionTraceLogger` ghi vết chi tiết các bước suy luận.
+- `tests/test_agent.py` — Bộ unit test cho Logic Agent (No-guess, Ambiguous, Inconsistent, Trace).
+- Báo cáo LaTeX (trên Prism): `content/04_thuat_toan.tex` (phần Kiến trúc phân tách, Entailment, No-guess loop) và `appendix/appendix.tex` (Deduction Trace mẫu).
+
+### 2. Chi tiết nhiệm vụ & Định hướng triển khai
+
+#### A. Deductive Logic Agent (`logic_agent.py`)
+
+1. **Nguyên tắc Zero-Knowledge:**
+   - Agent chỉ nhận public state từ `GameEngine.get_public_state()`.
+   - Xây dựng $KB_t$ bằng cách gọi `CNFEncoder.build_kb(...)` từ các thẻ đã mở và phán đoán đã chứng minh.
+2. **Cơ chế Entailment Checker (`check_entailment`):**
+   - Với mỗi ô chưa giải $i$ (biến $C_i$ tương ứng):
+     - Gọi `solver.solve(KB_t + [[-C_i]], num_vars)`: nếu `UNSAT` $\implies C_i$ bị ép buộc là `CRIMINAL`.
+     - Gọi `solver.solve(KB_t + [[C_i]], num_vars)`: nếu `UNSAT` $\implies C_i$ bị ép buộc là `INNOCENT`.
+     - Nếu cả 2 đều `SAT`: ô $i$ ở trạng thái `UNKNOWN` (chưa thể chứng minh, cấm đoán).
+     - Nếu bản thân `solver.solve(KB_t, num_vars)` là `UNSAT`: báo lỗi `INCONSISTENT` (câu đố mâu thuẫn).
+3. **Vòng lặp Suy luận Không đoán (No-guess loop & `step()`):**
+   - Duyệt tất định theo thứ tự Row-major qua danh sách ô chưa mở.
+   - Tìm ô đầu tiên có trạng thái bị ép buộc (`CRIMINAL` hoặc `INNOCENT`).
+   - Trả về bước phán đoán `(coord, verdict)` để gửi sang `GameEngine.apply_proved_verdict()`.
+   - Nếu không còn ô nào bị ép buộc mà bàn cờ chưa giải xong $\implies$ trả về `NOT_PROVABLE` / `AMBIGUOUS`.
+4. **Tính năng `hint()`:**
+   - Tìm một ô hiện đang bị ép buộc logic, trả về gợi ý tọa độ và danh sách manh mối công khai liên quan dẫn tới phán đoán đó (không hé lộ đáp án ẩn).
+5. **Kiểm tra Nghiệm duy nhất (`check_uniqueness()`):**
+   - Nạp toàn bộ manh mối của câu đố (chế độ kiểm định). Tìm một model $M_1$.
+   - Nếu có $M_1$, tạo mệnh đề chặn nghiệm (blocking clause) $\bigvee_{l \in M_1} \neg l$ và giải lại. Nếu `UNSAT` $\implies$ Nghiệm duy nhất. Nếu `SAT` $\implies$ Đa nghiệm (`AMBIGUOUS`).
+
+#### B. Nhật ký Suy luận (`trace_logger.py`)
+
+- Ghi nhận chi tiết cho mỗi bước suy luận:
+  - Chỉ số bước ($t = 1, 2, \dots$).
+  - Tọa độ ô được chứng minh và phán đoán (`CRIMINAL` / `INNOCENT`).
+  - Danh sách manh mối đang kích hoạt tham gia vào suy luận.
+  - Số lượng câu truy vấn SAT đã thực hiện, kết quả SAT/UNSAT của từng query.
+  - Manh mối mới được hé lộ sau khi lật thẻ.
+  - Các metrics tích lũy: thời gian, decisions, propagations, backtracks.
+- Hỗ trợ xuất vết ra định dạng JSON hoặc text đẹp mắt để hiển thị lên GUI và đưa vào Phụ lục Báo cáo.
+
+#### C. Tích hợp cùng TV4 (GUI Lead)
+
+- Cung cấp interface sạch để TV4 thay thế `mock_backend.py` bằng `GameEngine` + `LogicAgent` trong GUI.
+
+#### D. Soạn thảo Báo cáo LaTeX (Mục 4 — Phần Agent & Logic)
+
+- Trình bày kiến trúc phân tách Zero-Knowledge giữa `GameEngine` và `LogicAgent`.
+- Trình bày thuật toán Entailment, No-guess loop, Uniqueness check và trích dẫn Deduction Trace mẫu.
+
+---
+
+### 3. Ma trận Phụ thuộc & Tránh xung đột (Blockers & Dependencies)
+
+- ⏳ **Ai đang block mình?:**
+  - **TV2 (Võ Lân Tuấn):** TV3 cần `DPLLSolver` của TV2 hoạt động chuẩn xác 100%. (TV2 đã hoàn thành Phase 1, sẵn sàng tích hợp).
+  - **TV1 (Dương Phan Minh Trí):** TV3 cần `CNFEncoder.build_kb(...)` của TV1 để sinh công thức DIMACS.
+- ⚠️ **Mình có đang block ai không?:**
+  - **TV4 (Võ Nguyễn Việt Hoàng):** TV4 cần `LogicAgent` để thay thế mock backend cho các nút `Hint` và `Auto Solve`.
+  - **TV5 (Lê Tấn Dũng):** TV5 cần `LogicAgent` để chạy script thực nghiệm benchmark tự động.
+- 🛡️ **Quy tắc cô lập vùng code:**
+  - TV3 làm việc chính trong `src/agent/`, `tests/test_agent.py` và phối hợp với `src/engine/`.
+
+---
+
+### 4. Checklist hoàn thành Phase 2
+
+- [ ] Cài đặt `LogicAgent` trong `src/agent/logic_agent.py`: `check_entailment`, `find_provable_cell`, `step`, `solve_all`.
+- [ ] Cài đặt tính năng `hint()` không làm lộ dữ liệu ẩn.
+- [ ] Cài đặt tính năng `check_uniqueness()` kiểm tra nghiệm duy nhất.
+- [ ] Cài đặt `DeductionTraceLogger` trong `src/agent/trace_logger.py`.
+- [ ] Viết unit tests trong `tests/test_agent.py` kiểm tra toàn bộ luồng suy luận, test bắt lỗi `AMBIGUOUS` và `INCONSISTENT`, đạt pass 100%.
+- [ ] Phối hợp cùng TV4 ghép `LogicAgent` vào GUI PySide6.
+- [ ] Soạn thảo phần Agent & Deduction trên trang Prism (`content/04_thuat_toan.tex`, `appendix/appendix.tex`).
+
+> 💡 **Nhắc nhở:** Sau khi hoàn thành toàn bộ checklist trên, tiến hành tạo Pull Request từ `feature/agent-engine` vào `develop` để chốt Code Freeze trước **23:59 Thứ Bảy, 21/11/2026**.
+
+---
+
 ## Phase 1: Xây dựng Board Model, Region Resolver & Game Engine
 
 - **Deadline:** **Thứ Bảy, 14/11/2026 — 23:59** _(Chốt tiến độ T7 hàng tuần)_
@@ -78,4 +163,5 @@
 - [x] Cài đặt `GameEngine`: khởi tạo $KB_0$, `get_public_state()`, `get_unrevealed_coords()`, `apply_proved_verdict()`, `restart()`, `is_solved()`.
 - [x] Đảm bảo `get_public_state()` **tuyệt đối không làm rò rỉ** thông tin thẻ đang úp.
 - [x] Viết bộ unit test `tests/test_engine.py` test kỹ số lượng láng giềng (góc=3, biên=5, giữa=8), test restart, test che giấu thông tin thẻ úp, đảm bảo `pytest` pass 100%.
-- [x] Tạo Pull Request từ `feature/agent-engine` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.
+
+> 💡 **Ghi chú:** Đã hoàn tất merge PR #3 vào `develop`.

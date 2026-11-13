@@ -14,6 +14,64 @@
 <!-- Không xóa comment này                                                  -->
 <!-- ====================================================================== -->
 
+## Phase 2: Tối ưu hóa Bộ giải DPLL (Branching Heuristics), Hỗ trợ Extensions & Viết Báo cáo Mục 4
+
+- **Deadline:** **Thứ Bảy, 21/11/2026 — 23:59** _(CODE FREEZE TOÀN BỘ DỰ ÁN)_
+- **Mục tiêu Phase 2:** Nâng cấp bộ giải `DPLLSolver` với heuristic phân nhánh nâng cao (như DLIS hoặc MOM) để tối ưu hóa hiệu năng giải các câu đố kích thước lớn ($4\times4, 5\times5$), phối hợp cùng TV1 đánh giá hiệu năng giải câu đố chứa Extensions, và hoàn thành phần DPLL Solver trong Báo cáo LaTeX Mục 4.
+
+### 1. Các file liên quan trong Phase 2
+
+- `src/solver/dpll.py` — Bổ sung heuristic phân nhánh nâng cao (có cờ bật/tắt để so sánh) và tinh chỉnh tối ưu hóa.
+- `tests/test_dpll.py` — Viết benchmark / unit test so sánh giữa chọn biến cơ bản (ID nhỏ nhất) và heuristic nâng cao.
+- Báo cáo LaTeX (trên Prism): `content/04_thuat_toan.tex` — Soạn thảo phần DPLL SAT Solver trong Mục 4.
+
+### 2. Chi tiết nhiệm vụ & Định hướng triển khai
+
+#### A. Cải tiến Heuristic Phân nhánh (Branching Heuristics)
+
+1. **Heuristic mặc định (Default):** Giữ nguyên chọn biến chưa gán có ID nhỏ nhất (`min(unassigned_vars)`) để đảm bảo tính tất định và khả năng tái lập 100%.
+2. **Heuristic nâng cao (Advanced):** Cài đặt thêm ít nhất một heuristic thông minh:
+   - **DLIS (Dynamic Largest Individual Sum):** Đếm tần suất xuất hiện của các literal trong các mệnh đề chưa thỏa mãn, chọn biến/literal xuất hiện nhiều nhất để phân nhánh.
+   - Hoặc **MOM (Maximum Occurrences in clauses of Minimum size):** Ưu tiên các biến xuất hiện trong các mệnh đề có kích thước ngắn nhất để nhanh chóng kích hoạt Unit Propagation hoặc phát hiện xung đột sớm.
+3. **Interface linh hoạt:** Cho phép cấu hình qua tham số `heuristic: str = "default"` (hoặc `"dlis"` / `"mom"`) trong `DPLLSolver.solve(...)` hoặc constructor `DPLLSolver(heuristic=...)`.
+
+#### B. Phối hợp Đánh giá Hiệu năng Extensions
+
+- Phối hợp cùng TV1 chạy thử các công thức CNF sinh ra từ `PARITY` và `COMPARE_COUNT`.
+- Ghi nhận và theo dõi xem các mệnh đề mới có làm bùng nổ số lượng backtracks hay không, đề xuất tinh chỉnh nếu cần.
+
+#### C. Soạn thảo Báo cáo LaTeX (Mục 4 — Phần DPLL)
+
+- Trình bày cấu trúc thuật toán DPLL: giả mã, lưu đồ, cơ chế Unit Propagation và Conflict Detection.
+- Phân tích cơ chế đếm metrics (`decisions`, `propagations`, `backtracks`, `runtime_ms`).
+- So sánh định lượng giữa heuristic cơ bản và heuristic nâng cao (bảng số liệu số decisions/backtracks giảm được).
+
+---
+
+### 3. Ma trận Phụ thuộc & Tránh xung đột (Blockers & Dependencies)
+
+- ⏳ **Ai đang block mình?:**
+  - **TV1 (Dương Phan Minh Trí):** Cung cấp các công thức CNF từ 2 Extensions để TV2 kiểm thử hiệu năng.
+- ⚠️ **Mình có đang block ai không?:**
+  - **TV3 (Phạm Anh Tuấn):** TV3 phụ thuộc vào `DPLLSolver.solve` để chạy `LogicAgent`. Đảm bảo mọi nâng cấp heuristic không làm thay đổi định dạng kết quả trả về `SolveResult`.
+  - **TV5 (Lê Tấn Dũng):** TV5 cần metrics chuẩn xác từ `DPLLSolver` để chạy benchmark tự động.
+- 🛡️ **Quy tắc cô lập vùng code:**
+  - TV2 tiếp tục làm việc trong `src/solver/dpll.py`, `tests/test_dpll.py` và file LaTeX Mục 4.
+
+---
+
+### 4. Checklist hoàn thành Phase 2
+
+- [ ] Cài đặt ít nhất một heuristic phân nhánh nâng cao (DLIS hoặc MOM) trong `src/solver/dpll.py`.
+- [ ] Viết test so sánh hiệu năng (số decisions/backtracks) giữa heuristic cơ bản và heuristic nâng cao trong `tests/test_dpll.py`.
+- [ ] Đảm bảo 100% unit tests của dự án đều pass, không làm gãy interface của `solve()`.
+- [ ] Phối hợp cùng TV1 đánh giá thời gian giải trên các câu đố chứa Extensions.
+- [ ] Hoàn thành phần DPLL Solver trên trang Prism (`content/04_thuat_toan.tex`).
+
+> 💡 **Nhắc nhở:** Sau khi hoàn thành toàn bộ checklist trên, tiến hành tạo Pull Request từ `feature/dpll-solver` vào `develop` để chốt Code Freeze trước **23:59 Thứ Bảy, 21/11/2026**.
+
+---
+
 ## Phase 1: Cài đặt Bộ giải DPLL SAT Solver cốt lõi & Metrics Tracker
 
 - **Deadline:** **Thứ Bảy, 14/11/2026 — 23:59** _(Chốt tiến độ T7 hàng tuần)_
@@ -87,7 +145,8 @@
   - Test giải hoàn toàn bằng Unit Propagation (`decisions == 0`).
   - Test bắt buộc phải phân nhánh và quay lui (`backtracks > 0`), ví dụ bài toán 3-SAT nhỏ hoặc Pigeonhole Principle (PHP 3-2 / 4-3 là UNSAT).
   - Kiểm tra `pytest` pass 100%.
-- [ ] Tạo Pull Request từ `feature/dpll-solver` vào `develop` trước **23:59 Thứ Bảy, 14/11/2026**.
+
+> 💡 **Ghi chú:** Đã hoàn tất merge PR #7 vào `develop`.
 
 > **Bằng chứng triển khai (12/11/2026):** `DPLLSolver` đã được cài đặt trong
 > `src/solver/dpll.py`; bộ test TV2 bao phủ công thức rỗng, clause rỗng,
