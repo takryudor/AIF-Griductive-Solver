@@ -230,17 +230,17 @@ def test_output_cannot_pollute_dataset(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("has_solved", [True, False])
 def test_headless_chart_exports_are_valid_pngs(tmp_path: Path, monkeypatch, has_solved: bool) -> None:
-    from PIL import Image
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / ".matplotlib"))
+    from matplotlib.image import imread
     rows = [TrialResult("p.json", "3x3", 1, "test", size=3, status="UNSUPPORTED")]
     if has_solved:
         rows.append(TrialResult("good.json", "3x3", 1, "test", size=3, status="SOLVED",
                                 runtime_ms=3.0, propagations=10, backtracks=0, metrics_complete=True))
     write_report(rows, tmp_path, plots=True)
     for name in ("runtime_by_size.png", "propagations_vs_backtracks.png"):
-        with Image.open(tmp_path / "img" / name) as image:
-            assert image.size[0] >= 1000 and image.size[1] >= 600
-            image.verify()
+        image = imread(tmp_path / "img" / name)
+        assert image.ndim == 3 and image.shape[2] in (3, 4)
+        assert image.shape[1] >= 1000 and image.shape[0] >= 600
     assert "img/runtime_by_size.png" in (tmp_path / "benchmark_results.md").read_text()
 
 
