@@ -230,3 +230,6 @@ logs/
 
 # Local course specification copied from the surrounding workspace
 docs/Game Specs.pdf
+
+# Generated benchmark tables, manifests and plots
+/reports/benchmark/
