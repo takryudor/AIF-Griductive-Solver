@@ -42,8 +42,11 @@
 
 #### B. Highlight Trực quan cho 2 Extensions (TV1 & TV2)
 
+Đọc cấu trúc JSON và quy tắc vùng tại [schema dùng chung](context/puzzle_schema.md), mục 6: `PARITY.params` chứa `region_type`, `region_value`, `parity`; `COMPARE_COUNT.params` chứa `region_1`, `op`, `region_2`.
+
 - Khi người dùng click vào manh mối `COMPARE_COUNT(region_1, op, region_2)`:
   - Highlight đồng thời cả 2 vùng trên bàn cờ với 2 màu viền khác nhau (ví dụ: `region_1` viền Xanh dương, `region_2` viền Cam/Tím).
+  - Với ô thuộc cả hai vùng, hiển thị dấu hiệu kết hợp để nhận biết cả hai tập; giữ riêng hai vùng trong adapter.
 - Khi click vào manh mối `PARITY(region, parity)`: Highlight vùng tương tự các manh mối đếm thông thường.
 
 #### C. Chụp ảnh Giao diện & Chuẩn bị Kịch bản Video Demo
@@ -92,7 +95,7 @@
 
 - [x] Task 1: Loader dùng duy nhất cấu trúc `puzzle_id`, `size`, `cells`; ánh xạ `role` → nghề nghiệp, `description` → nội dung clue, `secret_role` → verdict chữ thường. Chỉ công khai verdict và clue của ô có `is_revealed_initially=true` trong KB₀.
 - [x] Kiểm chứng trực tiếp đủ 6 loại clue và 4 vùng theo quy ước `params` trong `docs/tv5_td_qa.md`; 3 fixture GUI 3×3/4×4/5×5 đã chuyển schema, nạp và Auto Solve tới `SOLVED`, Restart trả đúng KB₀.
-- [ ] Nghiệm thu toàn bộ puzzle chính thức 3×3/4×4: checkout hiện chỉ có `.gitkeep`, chưa có `docs/puzzle_schema.md`. Không coi việc kiểm tra fixture GUI là nghiệm thu dữ liệu TV5.
+- [ ] Nghiệm thu toàn bộ puzzle chính thức 3×3/4×4 trên GUI: dữ liệu TV5 và [schema dùng chung](context/puzzle_schema.md) đã có trong checkout. Không coi việc kiểm tra fixture GUI là nghiệm thu dữ liệu TV5.
 - [x] Task 2: Xóa launcher gốc, `requirements-dev.txt`, `src/gui/PLAN.md`, `src/gui/IMPLEMENTATION.md`; gộp hướng dẫn cần thiết vào `src/gui/README.md`. `README.md` và `requirements.txt` gốc đã giống hệt local `develop`, không cần đổi nội dung. Lưu ý baseline `develop` hiện đã có phần GUI và PySide6 trong hai file này.
 - [x] Task 3: Xóa toàn bộ `tests/gui/` (14 module test và `__init__.py`); giữ duy nhất smoke nhẹ `src/gui/tools/smoke_gui.py`, không phụ thuộc pytest-qt, tự dùng offscreen khi không có display. Smoke đã qua navigation, Load 3×3/4×4/5×5, highlight, Dark/Light, Hint, Step, Restart; không sinh ảnh hay báo cáo trong repo.
 - [x] Task 4: Giữ `mock_backend.py`, `mock_entailment.py`, `puzzle_factory.py` để demo độc lập và đóng băng sau thay đổi schema/rút gọn. Đối chiếu Git xác nhận `mock_entailment.py`, `core/backend.py` (6 hàm) và worker `core/game_controller.py` không đổi. Phase 2 thay mock bằng GameEngine + LogicAgent của TV3.
@@ -179,7 +182,7 @@ Chia cửa sổ thành 3 khu vực trực quan:
 - [x] Đối chiếu phạm vi cả `git diff --stat develop...HEAD` và working tree với `develop`: chỉ `src/gui/**`, `docs/tv4_vh_gui.md` và các thao tác xóa được phép (`main.py`, `requirements-dev.txt`, `tests/gui/**`).
 - [x] `README.md` gốc và `requirements.txt` giống hệt local `develop`.
 - [x] Không thêm file ghi chú, kế hoạch, báo cáo, test, script hay dependency mới; không có file untracked.
-- [ ] Nạp và nghiệm thu toàn bộ mẫu TV5 tại `data/puzzles/3x3/`, `4x4/`: chờ dữ liệu và `docs/puzzle_schema.md`, hiện chỉ có `.gitkeep`.
+- [ ] Nạp và nghiệm thu toàn bộ mẫu TV5 tại `data/puzzles/3x3/`, `4x4/` theo [docs/context/puzzle_schema.md](context/puzzle_schema.md); dữ liệu và đặc tả đã có trong checkout.
 - [x] App khởi động; smoke các màn hình chính và điều khiển chạy qua headless.
 - [x] Công cụ capture chạy được; đủ ảnh 2× cho bàn bắt buộc, thẻ và highlight.
 - [x] `docs/tv4_vh_gui.md` và `src/gui/README.md` đã cập nhật; code thừa trong các phần chạm tới đã lược bỏ.

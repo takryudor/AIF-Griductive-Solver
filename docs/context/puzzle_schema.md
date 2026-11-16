@@ -2,12 +2,14 @@
 
 > **Tài liệu dùng chung cho cả nhóm (TV1, TV3, TV4, TV5)**  
 > **Người biên soạn:** TV5 — Lê Tấn Dũng (24120290)  
-> **Cập nhật:** 09/11/2026
+> **Cập nhật:** 16/11/2026 — Bổ sung quy ước extensions cho Phase 2
 
 Tài liệu này chuẩn hóa cấu trúc dữ liệu của các file câu đố (`.json`) trong thư mục `data/puzzles/`, làm cơ sở để:
 - **TV1 (`CNFEncoder`):** Biết chính xác cấu trúc `clue["type"]` và `clue["params"]` để sinh mệnh đề CNF.
 - **TV3 (`Board` & `GameEngine`):** Parse file bằng `Board.from_json()` và tính toán các vùng (`get_region_cells`).
 - **TV4 (`GUI`):** Đọc các thuộc tính để hiển thị lên lưới giao diện và bảng manh mối.
+
+Đây là tài liệu schema dùng chung tại `docs/context/puzzle_schema.md`. Phase 2 giữ nguyên định dạng 6 manh mối cốt lõi, bổ sung `PARITY` và `COMPARE_COUNT` ở mục 6. Đặc tả extensions là hợp đồng dữ liệu để TV1, TV3, TV4 và TV5 triển khai; việc cập nhật tài liệu không đồng nghĩa encoder, engine, GUI hoặc bộ test hiện tại đã hỗ trợ chúng.
 
 ---
 
@@ -73,7 +75,7 @@ Mỗi phần tử trong mảng `cells` đại diện cho một ô trên bàn c�
 ```
 
 - `id` (*chuỗi*): Định danh manh mối (thường gắn với tọa độ, ví dụ `"clue_A1"`).
-- `type` (*chuỗi*): Một trong 6 loại manh mối cốt lõi (`FACT`, `SAME`, `DIFFERENT`, `EXACTLY`, `AT_LEAST`, `AT_MOST`).
+- `type` (*chuỗi*): Một trong 6 loại manh mối cốt lõi (`FACT`, `SAME`, `DIFFERENT`, `EXACTLY`, `AT_LEAST`, `AT_MOST`) hoặc 2 extensions của Phase 2 (`PARITY`, `COMPARE_COUNT`).
 - `params` (*đối tượng*): Tham số chi tiết phụ thuộc vào `type`.
 - `description` (*chuỗi*): Lời mô tả bằng ngôn ngữ tự nhiên hiển thị trên giao diện người dùng.
 
@@ -164,9 +166,129 @@ Hệ thống hỗ trợ 4 loại vùng bắt buộc:
    - `region_value`: Mảng danh sách tọa độ ô cụ thể (ví dụ: `["A1", "B2", "C3"]`).
    - Ô thuộc vùng: Đúng danh sách tọa độ được cung cấp.
 
+Quy tắc chung cho các vùng:
+
+- Tọa độ và tên loại vùng dùng chữ in hoa đúng chuẩn; mọi ô tham chiếu phải nằm trong bàn cờ. Trong JSON, hàng phải là số nguyên, không nhận chuỗi số hoặc boolean.
+- Một vùng là một tập ô: `EXPLICIT` không được chứa tọa độ lặp. Thứ tự liệt kê không thay đổi ngữ nghĩa; khi duyệt suy luận, dùng thứ tự row-major.
+- `NEIGHBORS` phải có `region_value` là tọa độ tâm, không ngầm lấy ô sở hữu manh mối làm tâm.
+- Ô sở hữu manh mối chỉ được tính khi chính nó thuộc vùng. Ví dụ, `NEIGHBORS` loại ô tâm, còn `ROW` có thể bao gồm ô sở hữu.
+- Vùng của 3 manh mối đếm cốt lõi phải không rỗng. Riêng extensions cho phép `EXPLICIT` rỗng theo quy tắc tại mục 6.
+
 ---
 
-## 6. Ví dụ Mẫu Hoàn chỉnh (File Puzzle 3x3)
+## 6. Đặc tả 2 Manh mối Mở rộng (Phase 2)
+
+Các ví dụ sau là đối tượng `clue` hoàn chỉnh, đặt trong trường `clue` của một ô. Các trường `id`, `type`, `params`, `description` giữ nguyên ý nghĩa ở mục 3. `description` chỉ phục vụ hiển thị; logic phải được tính từ `type` và `params`.
+
+**Giới hạn bắt buộc của Phase 2:** Mỗi vùng của extensions chứa tối đa **8 ô** sau khi resolve theo mục 5, để hỗ trợ mã hóa CNF trực tiếp.
+
+- `PARITY`: $0 \le |R| \le 8$.
+- `COMPARE_COUNT`: $0 \le |R_1| \le 8$ và $0 \le |R_2| \le 8$, kiểm tra riêng từng vùng. Hợp hai vùng có thể chứa tối đa 16 ô; không áp giới hạn 8 lên hợp.
+- Áp dụng cho mọi loại vùng (`ROW`, `COL`, `NEIGHBORS`, `EXPLICIT`), tính cả các ô đã mở và chưa mở. Không tính kích thước vùng theo số ô còn chưa biết.
+- Vùng có từ 9 ô trở lên là lỗi dữ liệu: bộ nạp/validator và encoder phải từ chối bằng `ValueError` rõ ràng trước khi mã hóa, nêu tên vùng và kích thước vượt giới hạn. Không cắt bớt ô hoặc trả `UNSAT` thay cho lỗi dữ liệu.
+- `EXPLICIT` có tọa độ trùng vẫn bị từ chối theo mục 5, không tự loại trùng để lọt giới hạn. Vùng rỗng chỉ được biểu diễn bằng `EXPLICIT` và có ngữ nghĩa như bên dưới.
+- Giới hạn này dành riêng cho hai extensions, không thay đổi kích thước bàn cờ 3×3/4×4/5×5 hoặc quy tắc của 6 manh mối cốt lõi.
+
+### 6.1 `PARITY` (Số tội phạm chẵn hoặc lẻ trong một vùng)
+
+Gọi $R$ là tập ô của vùng, $s(R) = \sum_{i \in R} C_i$. Manh mối yêu cầu:
+
+- `EVEN`: $s(R) \bmod 2 = 0$.
+- `ODD`: $s(R) \bmod 2 = 1$.
+
+```json
+{
+  "id": "clue_A1",
+  "type": "PARITY",
+  "params": {
+    "region_type": "ROW",
+    "region_value": 1,
+    "parity": "EVEN"
+  },
+  "description": "Hàng 1 có số tội phạm chẵn."
+}
+```
+
+| Trường bắt buộc trong `params` | Giá trị hợp lệ |
+| --- | --- |
+| `region_type` | `ROW`, `COL`, `NEIGHBORS`, `EXPLICIT` |
+| `region_value` | Giá trị tương ứng theo mục 5; vùng sau khi resolve có tối đa 8 ô |
+| `parity` | Chuỗi `EVEN` hoặc `ODD` |
+
+Quy tắc kiểm tra và trường hợp biên:
+
+- Cả 3 trường trên đều bắt buộc; `parity` không nhận số, boolean, chữ thường hoặc giá trị khác.
+- Kiểm tra $|R| \le 8$ trước khi mã hóa hoặc đánh giá; vùng 9 ô trở lên bị từ chối kể cả khi các ô đã biết hết thân phận.
+- Đếm số Criminal trong vùng, không đếm số ô hoặc số Innocent. Số 0 là chẵn.
+- Vùng một ô: `EVEN` buộc ô đó là Innocent; `ODD` buộc ô đó là Criminal.
+- Cho phép `{"region_type": "EXPLICIT", "region_value": []}`: `EVEN` luôn đúng, `ODD` luôn sai. Đây là dữ liệu hợp lệ về cấu trúc; trường hợp luôn sai làm KB mâu thuẫn.
+- Không dùng `count` hay `k` thay cho `parity`.
+
+**Highlight cho TV4:** Làm nổi bật toàn bộ vùng $R$ bằng một màu, như manh mối đếm thông thường. Chỉ hiển thị manh mối sau khi ô sở hữu đã mở.
+
+### 6.2 `COMPARE_COUNT` (So sánh số tội phạm giữa hai vùng)
+
+Manh mối yêu cầu $s(R_1)\ \text{op}\ s(R_2)$, trong đó `op` là một trong 3 chuỗi `<`, `>`, `=`. Thứ tự hai vùng xác định vế trái và vế phải; không được hoán đổi mà giữ nguyên phép so sánh.
+
+```json
+{
+  "id": "clue_B1",
+  "type": "COMPARE_COUNT",
+  "params": {
+    "region_1": {
+      "region_type": "ROW",
+      "region_value": 1
+    },
+    "op": ">",
+    "region_2": {
+      "region_type": "COL",
+      "region_value": "B"
+    }
+  },
+  "description": "Hàng 1 có nhiều tội phạm hơn cột B."
+}
+```
+
+| Trường bắt buộc trong `params` | Giá trị hợp lệ |
+| --- | --- |
+| `region_1` | Đối tượng gồm `region_type` và `region_value` theo mục 5; vế trái, tối đa 8 ô |
+| `op` | Chuỗi `<`, `>`, `=`; không dùng `==`, `<=`, `>=`, `!=` |
+| `region_2` | Đối tượng gồm `region_type` và `region_value` theo mục 5; vế phải, tối đa 8 ô |
+
+Quy tắc kiểm tra và trường hợp biên:
+
+- Cả 3 trường trên đều bắt buộc; hai vùng phải là các đối tượng độc lập, không phải danh sách tọa độ trực tiếp. Vùng liệt kê dùng `region_type: "EXPLICIT"` bên trong từng đối tượng.
+- Kiểm tra riêng kích thước hai vùng: 8 ô so với 8 ô hợp lệ, 9 ô so với 3 ô bị từ chối. Hai vùng 8 ô không giao nhau vẫn hợp lệ dù hợp của chúng có 16 ô.
+- Không dùng các tên thay thế như `region1`, `left`, `right` hoặc `operator` trong dữ liệu chuẩn.
+- Hai vùng được phép giao nhau hoặc giống hệt nhau. Mỗi ô được đếm một lần trong mỗi vùng mà nó thuộc về, dùng cùng một biến $C_i$ cho cả hai vế; không tạo biến thân phận độc lập cho phần giao.
+- Ví dụ trên bàn 3×3: $R_1 = \{A1,B1,C1\}$ và $R_2 = \{B1,B2,B3\}$ giao tại `B1`. Nếu chỉ `B1` và `A1` là Criminal thì hai số đếm là 2 và 1, nên `>` đúng, `<` và `=` sai.
+- Cho phép vùng `EXPLICIT` rỗng; số đếm của vùng rỗng là 0. Hai vùng giống nhau (kể cả cùng rỗng) khiến `=` luôn đúng, còn `<` và `>` luôn sai. Không coi các trường hợp này là lỗi cấu trúc.
+
+**Highlight cho TV4:** Giữ riêng hai tập ô $R_1$ và $R_2$ để biểu diễn bằng hai màu và gắn nhãn rõ vế trái/vế phải. Ô thuộc $R_1 \cap R_2$ phải có dấu hiệu thuộc cả hai vùng (ví dụ hai viền hoặc ký hiệu kết hợp), không bị màu của vùng sau ghi đè mất ý nghĩa. Danh sách ô liên quan chung là hợp $R_1 \cup R_2$, loại trùng và sắp theo row-major; danh sách hợp không thay thế hai vùng khi tính số đếm.
+
+### 6.3 Quy ước tích hợp và kiểm chứng
+
+- **TV1:** Đọc các trường chuẩn trên để mã hóa CNF và đánh giá ngữ nghĩa trực tiếp; kiểm tra giới hạn 8 ô cho từng vùng ở cả hai đường xử lý. Kiểm chứng chéo trường hợp vùng rỗng, vùng một ô, vùng giao nhau và hai vùng giống nhau.
+- **TV3:** Kiểm tra cấu trúc và giới hạn 8 ô cho từng vùng khi nạp puzzle; với `PARITY`, resolve vùng từ `clue["params"]`; với `COMPARE_COUNT`, resolve riêng `params["region_1"]` và `params["region_2"]`. Agent chỉ nhận các manh mối đã mở và trạng thái đã biết.
+- **TV4:** Dùng hai vùng đã resolve để highlight; bộ đọc JSON/adapter thật phải giữ đủ cấu trúc extensions thay vì chỉ giữ một danh sách ô hợp nhất.
+- **TV5:** Mở rộng kiểm thử schema và ngữ nghĩa theo đặc tả này trước khi đưa puzzle extensions vào bộ benchmark chính thức. Puzzle chuẩn phải có đáp án bí mật thỏa mọi manh mối, nghiệm duy nhất và giải được bằng no-guess loop; puzzle cố tình mâu thuẫn phải được đánh dấu riêng như edge cases.
+- Module chưa hỗ trợ một loại extension phải báo lỗi rõ ràng, không bỏ qua manh mối rồi kết luận puzzle đã được giải hoặc có nghiệm duy nhất.
+
+Các trường hợp kiểm thử bắt buộc cho giới hạn vùng (mọi tọa độ đều thuộc bàn cờ và không trùng trong cùng vùng):
+
+| Trường hợp | Kết quả kiểm tra kích thước |
+| --- | --- |
+| `PARITY` với vùng 0, 1 hoặc 8 ô | Chấp nhận cấu trúc; đánh giá ngữ nghĩa theo `parity` |
+| `PARITY` với vùng 9 ô hoặc cả 25 ô của bàn 5×5 | Từ chối bằng `ValueError` |
+| `COMPARE_COUNT` với hai vùng 8 ô không giao nhau trên bàn 4×4 | Chấp nhận cấu trúc; hợp 16 ô vẫn hợp lệ |
+| `COMPARE_COUNT` với hai vùng 8 ô có giao nhau | Chấp nhận cấu trúc; phần giao dùng chung biến |
+| `COMPARE_COUNT` với vùng trái 9 ô hoặc vùng phải 9 ô | Từ chối bằng `ValueError` bất kể kích thước vùng còn lại |
+
+---
+
+## 7. Ví dụ Cấu trúc Puzzle 3x3 (Rút gọn)
+
+Ví dụ dưới chỉ minh họa hai ô đầu. File puzzle thực tế phải có đủ 9 ô theo row-major; đây không phải một puzzle hoàn chỉnh để nạp trực tiếp. Các file hoàn chỉnh hiện có tại `data/puzzles/3x3/` và `data/puzzles/4x4/`.
 
 ```json
 {

@@ -108,10 +108,12 @@ The factory serializes one clue per cell using this same format:
 python -m src.gui.tools.make_mock_puzzles --seed 42
 ```
 
-The checkout currently lacks `docs/puzzle_schema.md` and official JSON samples
-in `data/puzzles/3x3/` and `4x4/` (only `.gitkeep`). Compatibility was checked
-against the supplied structure, TV5's documented parameters and GUI fixtures;
-official sample acceptance remains pending those files.
+The shared specification is [docs/context/puzzle_schema.md](../../docs/context/puzzle_schema.md).
+Official JSON samples are available in `data/puzzles/3x3/` and `4x4/`;
+GUI acceptance of those samples remains a separate check from GUI fixtures.
+Section 6 defines the Phase 2 `PARITY` and `COMPARE_COUNT` contracts, including
+overlapping-region highlights. The Phase 1 mock loader and inference do not
+implement these extensions; Phase 2 integration must add that support.
 
 ## Screens and controls
 

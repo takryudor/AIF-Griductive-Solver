@@ -34,10 +34,12 @@
 
 1. **Extension 1: `PARITY(region, parity)`**
    - `parity in {"EVEN", "ODD"}`: Số lượng Criminal trong vùng là Chẵn hoặc Lẻ.
+   - **Giới hạn bắt buộc:** $|R| \le 8$ theo [schema dùng chung](context/puzzle_schema.md), mục 6. Vùng vượt giới hạn phải bị từ chối bằng `ValueError` trước khi mã hóa hoặc đánh giá ngữ nghĩa.
    - **Mã hóa CNF:** Với vùng kích thước nhỏ $|R| \le 8$, có thể dùng Direct Parity Encoding (loại bỏ các phép gán có parity trái ngược, hoặc phân tách chẵn/lẻ bằng các mệnh đề tổ hợp).
    - Đảm bảo xử lý an toàn các trường hợp biên ($|R| = 0$, $|R| = 1$, parity chẵn khi 0 criminal).
 2. **Extension 2: `COMPARE_COUNT(region_1, op, region_2)`**
    - `op in {"<", ">", "="}`: So sánh số tội phạm giữa hai vùng $R_1$ và $R_2$.
+   - **Giới hạn bắt buộc:** Mỗi vùng có tối đa 8 ô; kiểm tra riêng $R_1$, $R_2$, không giới hạn hợp hai vùng ở 8 ô. Vùng vượt giới hạn phải bị từ chối bằng `ValueError` trước khi mã hóa hoặc đánh giá ngữ nghĩa.
    - **Mã hóa CNF:** Với $|R_1|, |R_2| \le 8$, duyệt qua các cặp $(k_1, k_2)$ vi phạm điều kiện $(k_1 \text{ op } k_2)$ để sinh mệnh đề cấm $\neg (C(R_1) = k_1 \land C(R_2) = k_2)$.
    - Đảm bảo xử lý đúng khi hai vùng có ô giao nhau.
 
@@ -45,6 +47,7 @@
 
 - Cập nhật `DirectSemanticEvaluator.evaluate_clue` để tính chân trị trực tiếp cho `PARITY` và `COMPARE_COUNT`.
 - Trong `tests/test_encoder.py`: Viết exhaustive test kiểm tra mọi phép gán Boolean trên các vùng mẫu, khẳng định phép gán thỏa mãn CNF $\iff$ thỏa mãn Semantic Evaluator.
+- Bổ sung test biên kích thước 0, 1, 8, 9 ô cho extensions; `COMPARE_COUNT` chấp nhận hai vùng 8 ô không giao nhau và từ chối nếu một trong hai vùng có 9 ô. Không giảm số ô của vùng theo số thân phận đã biết.
 
 #### C. Hỗ trợ Tích hợp LogicAgent (TV3)
 
@@ -61,7 +64,7 @@
 ### 3. Ma trận Phụ thuộc & Tránh xung đột (Blockers & Dependencies)
 
 - ⏳ **Ai đang block mình?:**
-  - **TV5 (Lê Tấn Dũng):** Cần quy ước chuẩn JSON của `PARITY` và `COMPARE_COUNT` trong `docs/puzzle_schema.md` (hoặc TV1 chủ động đề xuất schema cho TV5).
+  - **TV5 (Lê Tấn Dũng):** Quy ước chuẩn JSON của `PARITY` và `COMPARE_COUNT` đã được đặc tả trong [schema dùng chung](context/puzzle_schema.md), mục 6. TV1 triển khai theo các tên trường và quy tắc vùng tại đó.
 - ⚠️ **Mình có đang block ai không?:**
   - **TV3 (Phạm Anh Tuấn):** TV1 cần đảm bảo `build_kb` và `var_manager` giữ vững tính tương thích ngược để TV3 hoàn thiện `LogicAgent`.
   - **TV4 (Võ Nguyễn Việt Hoàng):** Cần quy ước định dạng vùng của `COMPARE_COUNT` để TV4 cập nhật highlight 2 màu trên GUI.
@@ -132,7 +135,7 @@
 
 - ⏳ **Ai đang block mình? (Cần nhắc ai?):**
   - **TV5 (Lê Tấn Dũng):** TV1 cần cấu trúc JSON schema của các trường `clue["type"]` và `clue["params"]` để viết hàm `encode_clue`.
-  - 👉 **Hành động:** Nếu đến **23:59 Thứ Hai, 09/11** mà TV5 chưa gửi draft `docs/puzzle_schema.md`, TV1 cần chủ động hối TV5 chốt schema ngay để không bị chậm tiến độ code.
+  - 👉 **Hành động:** Nếu đến **23:59 Thứ Hai, 09/11** mà TV5 chưa gửi draft [docs/context/puzzle_schema.md](context/puzzle_schema.md), TV1 cần chủ động hối TV5 chốt schema ngay để không bị chậm tiến độ code.
 - ⚠️ **Mình có đang block ai không?:**
   - Trong **Phase 1:** TV1 **KHÔNG block ai** vì TV3 và TV4 làm việc trên Board & Mock UI độc lập, còn TV2 test solver độc lập.
   - Sang **Phase 2 (Ngày 15/11):** TV1 sẽ là **BLOCKER LỚN của TV3 (Phạm Anh Tuấn)** vì `LogicAgent` cần gọi `CNFEncoder.build_kb(...)` để chạy suy luận. Nếu TV1 trễ hạn T7 14/11, TV3 sẽ không thể làm việc ở Phase 2!
