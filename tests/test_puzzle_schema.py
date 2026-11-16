@@ -3,8 +3,7 @@
 Mục tiêu kiểm thử:
 1. Xác thực cú pháp JSON, cấu trúc các trường bắt buộc theo schema chung.
 2. Kiểm tra tính hợp lệ của tọa độ bàn cờ, số lượng ô (N x N), thân phận bí mật (secret_role).
-3. Kiểm tra tính hợp lệ của 6 loại manh mối (FACT, SAME, DIFFERENT, EXACTLY, AT_LEAST, AT_MOST)
-   và 4 loại vùng tham chiếu (ROW, COL, NEIGHBORS, EXPLICIT).
+3. Kiểm tra 6 core clues, 2 extensions PARITY/COMPARE_COUNT và 4 loại vùng.
 4. Kiểm tra tính nhất quán ngữ nghĩa (Ground Truth Consistency): đáp án bí mật của mọi ô
    phải thỏa mãn 100% các manh mối trong câu đố.
 """
@@ -12,16 +11,23 @@ Mục tiêu kiểm thử:
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from src.engine import Board, GameEngine
+from src.logic import CNFEncoder, VarManager
+from src.solver import DPLLSolver
+
 # Đường dẫn thư mục gốc chứa các file câu đố
 PUZZLES_DIR = Path(__file__).resolve().parent.parent / "data" / "puzzles"
 
 # Danh sách các loại manh mối và thân phận hợp lệ theo đặc tả
-VALID_CLUE_TYPES = {"FACT", "SAME", "DIFFERENT", "EXACTLY", "AT_LEAST", "AT_MOST"}
+CORE_CLUE_TYPES = {"FACT", "SAME", "DIFFERENT", "EXACTLY", "AT_LEAST", "AT_MOST"}
+EXTENSION_CLUE_TYPES = {"PARITY", "COMPARE_COUNT"}
+VALID_CLUE_TYPES = CORE_CLUE_TYPES | EXTENSION_CLUE_TYPES
 VALID_ROLES = {"CRIMINAL", "INNOCENT"}
 VALID_REGION_TYPES = {"ROW", "COL", "NEIGHBORS", "EXPLICIT"}
 
@@ -65,6 +71,89 @@ def _compute_region_cells(size: int, region_type: str, region_value: Any) -> lis
         return list(region_value)
 
     raise ValueError(f"Loại vùng không hợp lệ: {region_type}")
+
+
+def _extension_region(size: int, params: Any, label: str) -> list[str]:
+    """Strict extension-region validation, separate from production Board."""
+    if not isinstance(params, dict):
+        raise ValueError(f"{label}: vùng phải là một object")
+    kind, value = params.get("region_type"), params.get("region_value")
+    valid = {f"{chr(65 + c)}{r}" for r in range(1, size + 1) for c in range(size)}
+    if not isinstance(kind, str) or kind not in VALID_REGION_TYPES:
+        raise ValueError(f"{label}: region_type không hợp lệ")
+    if kind == "ROW" and (type(value) is not int or not 1 <= value <= size):
+        raise ValueError(f"{label}: hàng phải là số nguyên trong bàn cờ")
+    if kind == "COL" and (
+        not isinstance(value, str) or len(value) != 1 or not "A" <= value <= chr(64 + size)
+    ):
+        raise ValueError(f"{label}: cột không hợp lệ")
+    if kind == "NEIGHBORS" and (not isinstance(value, str) or value not in valid):
+        raise ValueError(f"{label}: tọa độ tâm không hợp lệ")
+    if kind == "EXPLICIT":
+        if not isinstance(value, list) or any(not isinstance(c, str) or c not in valid for c in value):
+            raise ValueError(f"{label}: danh sách tọa độ không hợp lệ")
+        if len(set(value)) != len(value):
+            raise ValueError(f"{label}: tọa độ trùng")
+    cells = _compute_region_cells(size, kind, value)
+    if len(cells) > 8:
+        raise ValueError(f"{label}: vùng có {len(cells)} ô, vượt giới hạn 8 ô")
+    return cells
+
+
+def _extension_regions(size: int, clue: dict[str, Any]) -> list[list[str]]:
+    params = clue.get("params")
+    if not isinstance(params, dict):
+        raise ValueError("Extension params phải là một object")
+    if clue["type"] == "PARITY":
+        if params.get("parity") not in ("EVEN", "ODD"):
+            raise ValueError("PARITY.parity phải là EVEN hoặc ODD")
+        if "count" in params or "k" in params:
+            raise ValueError("PARITY không dùng count hoặc k")
+        return [_extension_region(size, params, "PARITY.region")]
+    if clue["type"] == "COMPARE_COUNT":
+        if params.get("op") not in ("<", ">", "="):
+            raise ValueError("COMPARE_COUNT.op phải là <, > hoặc =")
+        if any(key in params for key in ("region1", "left", "right", "operator")):
+            raise ValueError("COMPARE_COUNT phải dùng region_1, op, region_2")
+        return [_extension_region(size, params.get(key), f"COMPARE_COUNT.{key}")
+                for key in ("region_1", "region_2")]
+    raise ValueError(f"Không phải extension được hỗ trợ: {clue['type']}")
+
+
+def _reference_predicate(size: int, clue: dict[str, Any]) -> Callable[[int], bool]:
+    """Direct semantic oracle for small fixtures; no CNF or production solver.
+
+    A bit represents one row-major cell. Shared cells use the same bit on
+    both sides of COMPARE_COUNT. Build predicates only for public clues during
+    the no-guess check, and for all clues only during the uniqueness audit.
+    """
+    coords = [f"{chr(65 + c)}{r}" for r in range(1, size + 1) for c in range(size)]
+    bits = {coord: 1 << i for i, coord in enumerate(coords)}
+    kind, params = clue["type"], clue["params"]
+    if kind == "FACT":
+        bit, expected = bits[params["target"]], params["status"] == "CRIMINAL"
+        return lambda model: bool(model & bit) == expected
+    if kind in {"SAME", "DIFFERENT"}:
+        left, right = (bits[c] for c in params["targets"])
+        return lambda model: (bool(model & left) == bool(model & right)) == (kind == "SAME")
+    if kind in EXTENSION_CLUE_TYPES:
+        masks = [sum(bits[c] for c in cells) for cells in _extension_regions(size, clue)]
+        if kind == "PARITY":
+            expected = int(params["parity"] == "ODD")
+            return lambda model: (model & masks[0]).bit_count() % 2 == expected
+        op = params["op"]
+        def compare(model: int) -> bool:
+            left, right = ((model & mask).bit_count() for mask in masks)
+            return {"<": left < right, ">": left > right, "=": left == right}[op]
+        return compare
+    if kind in {"EXACTLY", "AT_LEAST", "AT_MOST"}:
+        mask = sum(bits[c] for c in _compute_region_cells(size, params["region_type"], params["region_value"]))
+        count = params["count"]
+        def counted(model: int) -> bool:
+            actual = (model & mask).bit_count()
+            return {"EXACTLY": actual == count, "AT_LEAST": actual >= count, "AT_MOST": actual <= count}[kind]
+        return counted
+    raise ValueError(f"Loại manh mối chưa hỗ trợ: {kind}")
 
 
 def validate_single_puzzle(data: dict[str, Any], file_path: Path) -> None:
@@ -119,7 +208,7 @@ def validate_single_puzzle(data: dict[str, Any], file_path: Path) -> None:
         assert isinstance(clue, dict), f"[{coord}] Manh mối 'clue' phải là một dictionary"
         assert "id" in clue and isinstance(clue["id"], str), f"[{coord}] Thiếu hoặc sai định dạng 'id' của manh mối"
         assert clue.get("type") in VALID_CLUE_TYPES, (
-            f"[{coord}] Loại manh mối '{clue.get('type')}' không thuộc 6 mẫu cốt lõi: {VALID_CLUE_TYPES}"
+            f"[{coord}] Loại manh mối '{clue.get('type')}' không hợp lệ: {VALID_CLUE_TYPES}"
         )
         assert isinstance(clue.get("description"), str) and clue["description"], (
             f"[{coord}] Thiếu mô tả 'description' của manh mối"
@@ -162,6 +251,9 @@ def validate_single_puzzle(data: dict[str, Any], file_path: Path) -> None:
                 f"[{coord}] Giá trị count={count} vượt ngoài kích thước vùng [0, {len(region_cells)}]"
             )
 
+        elif clue_type in EXTENSION_CLUE_TYPES:
+            _extension_regions(size, clue)
+
     # 4. Phải có ít nhất 1 ô mở ban đầu để tạo tri thức công khai KB_0
     assert revealed_initially_count >= 1, (
         f"[{file_path.name}] Cần ít nhất 1 ô có is_revealed_initially == True để làm trạng thái ban đầu"
@@ -174,7 +266,13 @@ def validate_single_puzzle(data: dict[str, Any], file_path: Path) -> None:
         clue_type = clue["type"]
         params = clue["params"]
 
-        if clue_type == "FACT":
+        if clue_type in EXTENSION_CLUE_TYPES:
+            model = sum(1 << i for i, coord in enumerate(valid_coords) if assignment[coord])
+            assert _reference_predicate(size, clue)(model), (
+                f"[{file_path.name}] Mâu thuẫn logic: {clue['id']} không thỏa đáp án bí mật"
+            )
+
+        elif clue_type == "FACT":
             target_is_criminal = assignment[params["target"]]
             expected_criminal = (params["status"] == "CRIMINAL")
             assert target_is_criminal == expected_criminal, (
@@ -221,14 +319,17 @@ def validate_single_puzzle(data: dict[str, Any], file_path: Path) -> None:
                 )
 
 
-def test_puzzle_files_exist() -> None:
-    """Kiểm tra có ít nhất 1 file câu đố chuẩn trong data/puzzles/."""
-    puzzle_files = _get_all_puzzle_files()
-    assert len(puzzle_files) >= 10, f"Cần ít nhất 10 puzzle chuẩn (5 bài 3x3 và 5 bài 4x4), hiện có: {len(puzzle_files)}"
+@pytest.mark.parametrize("size, minimum", [(3, 5), (4, 5), (5, 3)])
+def test_puzzle_files_exist(size: int, minimum: int) -> None:
+    """Mỗi kích thước phải có đủ số puzzle chuẩn theo phân công TV5."""
+    puzzle_files = list((PUZZLES_DIR / f"{size}x{size}").glob("*.json"))
+    assert len(puzzle_files) >= minimum, (
+        f"Cần ít nhất {minimum} puzzle {size}x{size}, hiện có: {len(puzzle_files)}"
+    )
 
 
 def test_all_puzzles_schema() -> None:
-    """Duyệt qua tất cả các file JSON câu đố chuẩn (3x3 và 4x4) và kiểm tra tính hợp lệ toàn diện."""
+    """Kiểm tra cấu trúc và đáp án của mọi puzzle chuẩn, gồm cả extensions."""
     puzzle_files = _get_all_puzzle_files()
     for puzzle_file in puzzle_files:
         with open(puzzle_file, "r", encoding="utf-8") as f:
@@ -261,4 +362,314 @@ def test_edge_cases_detection() -> None:
 
     with pytest.raises(AssertionError, match="Mâu thuẫn logic"):
         validate_single_puzzle(data_inconsistent, inconsistent_file)
+
+
+FIVE_BY_FIVE_PUZZLES = sorted((PUZZLES_DIR / "5x5").glob("*.json"))
+CORE_PUZZLES = sorted(
+    path for size in (3, 4, 5)
+    for path in (PUZZLES_DIR / f"{size}x{size}").glob("*.json")
+)
+
+
+def _clues_with_regions(
+    board: Board, cells: list[dict[str, Any]],
+) -> list[tuple[dict[str, Any], list[str]]]:
+    """Resolve geometry for supplied clues; callers choose full or public cells."""
+    result = []
+    for cell in cells:
+        clue = cell["clue"]
+        region = (
+            board.get_region_cells(clue["params"])
+            if clue["type"] in {"EXACTLY", "AT_LEAST", "AT_MOST"}
+            else []
+        )
+        result.append((clue, region))
+    return result
+
+
+@pytest.mark.parametrize("puzzle_file", FIVE_BY_FIVE_PUZZLES, ids=lambda p: p.stem)
+def test_5x5_presentation_and_clue_coverage(puzzle_file: Path) -> None:
+    data = json.loads(puzzle_file.read_text(encoding="utf-8"))
+    assert data["size"] == 5
+    assert data["puzzle_id"] == puzzle_file.stem
+    cells = data["cells"]
+    names = [cell["name"] for cell in cells]
+    assert names == sorted(names) and len(set(names)) == 25
+    assert len({cell["clue"]["id"] for cell in cells}) == 25
+    assert {cell["secret_role"] for cell in cells} == VALID_ROLES
+    assert {cell["clue"]["type"] for cell in cells} == CORE_CLUE_TYPES
+    assert {
+        cell["clue"]["params"]["region_type"]
+        for cell in cells if "region_type" in cell["clue"]["params"]
+    } == VALID_REGION_TYPES
+
+
+@pytest.mark.parametrize("puzzle_file", CORE_PUZZLES, ids=lambda p: p.stem)
+def test_core_all_clues_have_unique_ground_truth(puzzle_file: Path) -> None:
+    """Full clues alone must identify one solution, without secret-role units."""
+    data = json.loads(puzzle_file.read_text(encoding="utf-8"))
+    board = Board(data)
+    vm = VarManager(board.size)
+    encoder = CNFEncoder(vm)
+    solver = DPLLSolver()
+    formula = encoder.build_kb(_clues_with_regions(board, data["cells"]), {})
+    num_vars = sum(vm.stats().values())
+    first = solver.solve(formula, num_vars)
+    assert first.status == "SAT", "Toàn bộ manh mối phải nhất quán"
+    expected = {
+        vm.get_var(cell["coord"]): cell["secret_role"] == "CRIMINAL"
+        for cell in data["cells"]
+    }
+    assert {v: first.model[v] for v in expected} == expected
+    # Block only the primary assignment, so auxiliary models do not count as
+    # a different puzzle solution if the encoder later adds auxiliary vars.
+    blocking_clause = [-v if first.model[v] else v for v in expected]
+    assert solver.solve(formula + [blocking_clause], num_vars).status == "UNSAT", (
+        "Puzzle phải có nghiệm duy nhất khi dùng toàn bộ manh mối"
+    )
+
+
+@pytest.mark.parametrize("puzzle_file", CORE_PUZZLES, ids=lambda p: p.stem)
+def test_core_public_no_guess_loop(puzzle_file: Path) -> None:
+    """Prove each reveal from public snapshots; hidden clues never enter KB_t."""
+    board = Board.from_json(puzzle_file)
+    engine = GameEngine(board)
+    vm = VarManager(board.size)
+    encoder = CNFEncoder(vm)
+    solver = DPLLSolver()
+    initially_hidden = len(engine.get_unrevealed_coords())
+    assert 0 < initially_hidden < board.size ** 2
+
+    for _ in range(initially_hidden):
+        public = engine.get_public_state()
+        opened = [cell for cell in public["cells"] if cell["is_revealed"]]
+        formula = encoder.build_kb(
+            _clues_with_regions(board, opened),
+            {cell["coord"]: cell["verdict"] == "CRIMINAL" for cell in opened},
+        )
+        num_vars = sum(vm.stats().values())
+        assert solver.solve(formula, num_vars).status == "SAT", (
+            "Không được suy luận phán đoán từ KB mâu thuẫn"
+        )
+        for coord in engine.get_unrevealed_coords():
+            variable = vm.get_var(coord)
+            if solver.solve(formula + [[-variable]], num_vars).status == "UNSAT":
+                verdict = "CRIMINAL"
+            elif solver.solve(formula + [[variable]], num_vars).status == "UNSAT":
+                verdict = "INNOCENT"
+            else:
+                continue
+            # The engine checks ground truth only after entailment proved the
+            # verdict. No secret answer is used to choose a move.
+            engine.apply_proved_verdict(coord, verdict)
+            break
+        else:
+            pytest.fail(f"{puzzle_file.name}: bị kẹt tại {engine.get_unrevealed_coords()}")
+
+    assert engine.is_solved()
+
+
+EXTENSION_PUZZLES = sorted((PUZZLES_DIR / "extensions").glob("*.json"))
+
+
+def _reference_models(data: dict[str, Any], *, core_only: bool = False) -> list[int]:
+    """Enumerate small puzzle models from clues alone, without secret answers."""
+    num_cells = data["size"] ** 2
+    assert num_cells <= 16, "Oracle vét cạn chỉ dùng cho fixture 3x3/4x4"
+    predicates = [_reference_predicate(data["size"], cell["clue"])
+                  for cell in data["cells"]
+                  if not core_only or cell["clue"]["type"] in CORE_CLUE_TYPES]
+    return [model for model in range(1 << num_cells) if all(p(model) for p in predicates)]
+
+
+def _reference_reveal_trace(data: dict[str, Any], *, core_only: bool = False) -> list[str]:
+    """Audit no-guess play using only currently public clues and verdicts.
+
+    Keep every possible initial model. Never prefilter using hidden clues or
+    the full-clue unique solution. Secret roles are consulted only for initial
+    face-up cards and to check a verdict after it has been proved.
+    """
+    cells, size = data["cells"], data["size"]
+    assert size ** 2 <= 16
+    bits = {cell["coord"]: 1 << i for i, cell in enumerate(cells)}
+    revealed = {cell["coord"]: cell["secret_role"] == "CRIMINAL"
+                for cell in cells if cell["is_revealed_initially"]}
+    models = [model for model in range(1 << len(cells))
+              if all(bool(model & bits[c]) == status for c, status in revealed.items())]
+    trace = []
+    while True:
+        public_clues = [cell["clue"] for cell in cells if cell["coord"] in revealed
+                        and (not core_only or cell["clue"]["type"] in CORE_CLUE_TYPES)]
+        predicates = [_reference_predicate(size, clue) for clue in public_clues]
+        models = [model for model in models if all(p(model) for p in predicates)]
+        assert models, "Tri thức công khai mâu thuẫn"
+        if len(revealed) == len(cells):
+            return trace
+        always_true, possibly_true = models[0], 0
+        for model in models:
+            always_true &= model
+            possibly_true |= model
+        for cell in cells:
+            coord = cell["coord"]
+            if coord in revealed:
+                continue
+            bit = bits[coord]
+            if always_true & bit:
+                verdict = True
+            elif not possibly_true & bit:
+                verdict = False
+            else:
+                continue
+            assert verdict == (cell["secret_role"] == "CRIMINAL")
+            revealed[coord] = verdict
+            trace.append(coord)
+            break
+        else:
+            return trace
+
+
+def test_extensions_dataset_exists_and_covers_contract() -> None:
+    assert len(EXTENSION_PUZZLES) >= 3
+    documents = [json.loads(p.read_text(encoding="utf-8")) for p in EXTENSION_PUZZLES]
+    assert len({d["puzzle_id"] for d in documents}) == len(documents)
+    clues = [c["clue"] for d in documents for c in d["cells"]]
+    parity = [c for c in clues if c["type"] == "PARITY"]
+    compare = [c for c in clues if c["type"] == "COMPARE_COUNT"]
+    assert {c["params"]["parity"] for c in parity} == {"EVEN", "ODD"}
+    assert {c["params"]["region_type"] for c in parity} == VALID_REGION_TYPES
+    assert {c["params"]["op"] for c in compare} == {"<", ">", "="}
+    regions = [(c["type"], _extension_regions(d["size"], c))
+               for d in documents for cell in d["cells"]
+               if (c := cell["clue"])["type"] in EXTENSION_CLUE_TYPES]
+    assert any(len(r) == 8 for _, groups in regions for r in groups)
+    assert any(set(r1) & set(r2) for kind, groups in regions if kind == "COMPARE_COUNT"
+               for r1, r2 in [groups])
+
+
+@pytest.mark.parametrize("puzzle_file", EXTENSION_PUZZLES, ids=lambda p: p.stem)
+def test_extensions_unique_no_guess_and_required(puzzle_file: Path) -> None:
+    data = json.loads(puzzle_file.read_text(encoding="utf-8"))
+    validate_single_puzzle(data, puzzle_file)
+    assert data["puzzle_id"] == puzzle_file.stem
+    names = [c["name"] for c in data["cells"]]
+    assert names == sorted(names) and len(set(names)) == len(names)
+    assert len({c["clue"]["id"] for c in data["cells"]}) == len(data["cells"])
+    truth = sum(1 << i for i, cell in enumerate(data["cells"]) if cell["secret_role"] == "CRIMINAL")
+    assert _reference_models(data) == [truth], "Toàn bộ manh mối phải có đúng một nghiệm"
+    hidden = sum(not c["is_revealed_initially"] for c in data["cells"])
+    assert hidden > 0
+    assert len(_reference_reveal_trace(data)) == hidden, "Puzzle phải giải hết không đoán"
+    # An extension must affect the puzzle, rather than being decorative.
+    assert len(_reference_models(data, core_only=True)) > 1
+    assert _reference_reveal_trace(data, core_only=True) == [], (
+        "Bộ fixture này phải cần extension ngay từ bước đầu"
+    )
+
+
+def _explicit(cells: list[str]) -> dict[str, Any]:
+    return {"region_type": "EXPLICIT", "region_value": cells}
+
+
+@pytest.mark.parametrize("count", [0, 1, 8, 9])
+@pytest.mark.parametrize("kind", ["PARITY", "COMPARE_COUNT"])
+def test_extension_region_size_boundary(kind: str, count: int) -> None:
+    coords = [f"{chr(65+c)}{r}" for r in range(1, 5) for c in range(4)]
+    region = _explicit(coords[:count])
+    clue = {"type": kind, "params": {**region, "parity": "EVEN"} if kind == "PARITY"
+            else {"region_1": region, "op": "=", "region_2": _explicit([])}}
+    if count > 8:
+        with pytest.raises(ValueError, match="9 ô.*8 ô"):
+            _extension_regions(4, clue)
+    else:
+        assert len(_extension_regions(4, clue)[0]) == count
+
+
+def test_compare_regions_are_limited_individually() -> None:
+    coords = [f"{chr(65+c)}{r}" for r in range(1, 5) for c in range(4)]
+    clue = {"type": "COMPARE_COUNT", "params": {
+        "region_1": _explicit(coords[:8]), "op": "=", "region_2": _explicit(coords[8:]),
+    }}
+    left, right = _extension_regions(4, clue)
+    assert len(set(left) | set(right)) == 16
+    # Two halves each contain four Criminals in this assignment.
+    assert _reference_predicate(4, clue)(int("0101010101010101", 2))
+    clue["params"]["region_2"] = _explicit(coords[:9])
+    with pytest.raises(ValueError, match="region_2.*9 ô"):
+        _extension_regions(4, clue)
+
+
+@pytest.mark.parametrize("region", [
+    None, [], {"region_type": "ROW", "region_value": True},
+    {"region_type": "ROW", "region_value": "1"},
+    {"region_type": "ROW", "region_value": 0},
+    {"region_type": "COL", "region_value": "a"},
+    {"region_type": "COL", "region_value": "Z"},
+    {"region_type": "NEIGHBORS", "region_value": "Z9"},
+    {"region_type": "NEIGHBORS"},
+    {"region_type": "EXPLICIT", "region_value": "A1"},
+    _explicit(["A1", "A1"]), _explicit(["a1"]), _explicit(["Z9"]),
+])
+def test_invalid_extension_regions_are_rejected(region: Any) -> None:
+    with pytest.raises(ValueError):
+        _extension_region(4, region, "region")
+
+
+@pytest.mark.parametrize("kind, params", [
+    ("PARITY", {**_explicit(["A1"]), "parity": "even"}),
+    ("PARITY", {**_explicit(["A1"]), "parity": True}),
+    ("PARITY", _explicit(["A1"])),
+    ("PARITY", {**_explicit(["A1"]), "parity": "EVEN", "count": 0}),
+    ("COMPARE_COUNT", {"region_1": _explicit([]), "region_2": _explicit([]), "op": "=="}),
+    ("COMPARE_COUNT", {"region_1": _explicit([]), "region_2": _explicit([]), "op": "<="}),
+    ("COMPARE_COUNT", {"region_1": _explicit([]), "op": "="}),
+    ("COMPARE_COUNT", {"left": _explicit([]), "right": _explicit([]), "op": "="}),
+])
+def test_invalid_extension_parameters_are_rejected(kind: str, params: dict) -> None:
+    with pytest.raises(ValueError):
+        _extension_regions(4, {"type": kind, "params": params})
+
+
+@pytest.mark.parametrize("parity, expected", [("EVEN", True), ("ODD", False)])
+def test_empty_parity_semantics(parity: str, expected: bool) -> None:
+    clue = {"type": "PARITY", "params": {**_explicit([]), "parity": parity}}
+    assert _reference_predicate(3, clue)(0) is expected
+
+
+@pytest.mark.parametrize("parity, criminal, expected", [
+    ("EVEN", False, True), ("EVEN", True, False),
+    ("ODD", False, False), ("ODD", True, True),
+])
+def test_single_cell_parity_semantics(parity: str, criminal: bool, expected: bool) -> None:
+    clue = {"type": "PARITY", "params": {**_explicit(["A1"]), "parity": parity}}
+    assert _reference_predicate(3, clue)(int(criminal)) is expected
+
+
+@pytest.mark.parametrize("op, expected", [("<", False), (">", False), ("=", True)])
+def test_empty_comparison_semantics(op: str, expected: bool) -> None:
+    clue = {"type": "COMPARE_COUNT", "params": {
+        "region_1": _explicit([]), "op": op, "region_2": _explicit([]),
+    }}
+    assert _reference_predicate(3, clue)(0) is expected
+
+
+@pytest.mark.parametrize("op", ["<", ">", "="])
+def test_identical_nonempty_regions_semantics(op: str) -> None:
+    clue = {"type": "COMPARE_COUNT", "params": {
+        "region_1": _explicit(["A1", "B1"]), "op": op,
+        "region_2": _explicit(["B1", "A1"]),
+    }}
+    predicate = _reference_predicate(3, clue)
+    assert all(predicate(model) == (op == "=") for model in range(4))
+
+
+@pytest.mark.parametrize("op", ["<", ">", "="])
+def test_comparison_overlap_uses_shared_assignment(op: str) -> None:
+    clue = {"type": "COMPARE_COUNT", "params": {
+        "region_1": {"region_type": "ROW", "region_value": 1},
+        "op": op, "region_2": {"region_type": "COL", "region_value": "B"},
+    }}
+    predicate = _reference_predicate(3, clue)
+    assert predicate(0b010) == (op == "=")  # Only shared B1 is Criminal: 1 vs 1.
+    assert predicate(0b011) == (op == ">")  # A1 and B1: 2 vs 1.
+    assert predicate((1 << 1) | (1 << 4)) == (op == "<")  # B1 and B2: 1 vs 2.
 

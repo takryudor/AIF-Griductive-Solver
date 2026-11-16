@@ -37,9 +37,11 @@
    - Đảm bảo tính nhất quán, nghiệm duy nhất, và giải được bằng No-guess loop.
 2. **Bộ câu đố chứa Manh mối Mở rộng (Extensions):**
    - Tạo ít nhất 2–3 puzzle chứa manh mối `PARITY(region, parity)` và `COMPARE_COUNT(region_1, op, region_2)`.
-   - Cập nhật định dạng quy ước trong `docs/puzzle_schema.md` để TV1 và TV4 nắm rõ.
+   - Cập nhật định dạng quy ước trong [docs/context/puzzle_schema.md](context/puzzle_schema.md) để TV1 và TV4 nắm rõ.
+   - Mỗi vùng của extensions có tối đa **8 ô**: `PARITY` giới hạn một vùng; `COMPARE_COUNT` giới hạn riêng từng vùng, hợp hai vùng có thể lớn hơn 8 ô. Puzzle 5×5 vẫn hợp lệ với các vùng tuân thủ giới hạn này.
 3. **Cập nhật Schema Test:**
    - Đảm bảo `tests/test_puzzle_schema.py` quét toàn bộ các thư mục mới (`5x5/`, `extensions/`) và pass 100%.
+   - Kiểm tra các biên 0, 1, 8, 9 ô theo schema: chấp nhận vùng 8 ô, từ chối vùng 9 ô; với `COMPARE_COUNT`, kiểm tra cả hai phía và trường hợp hai vùng 8 ô có hợp 16 ô.
 
 #### B. Xây dựng Module Thực nghiệm Tự động (`src/experiments/benchmark.py`)
 
@@ -70,12 +72,13 @@
 ### 3. Ma trận Phụ thuộc & Tránh xung đột (Blockers & Dependencies)
 
 - ⏳ **Ai đang block mình?:**
-  - **TV3 (Phạm Anh Tuấn):** TV5 cần `LogicAgent` của TV3 để chạy benchmark tự động.
-  - **TV1 (Dương Phan Minh Trí):** TV5 cần `CNFEncoder` hỗ trợ 2 Extensions để giải các puzzle extensions.
-  - _(Trong lúc chờ, TV5 có thể tập trung tạo dataset $5\times5$ và viết khung benchmark trước)_.
+  - **TV3 (Phạm Anh Tuấn):** Chờ interface và code `LogicAgent`, trace, uniqueness check; chờ `Board`/Engine hỗ trợ extensions để nghiệm thu pipeline thật.
+  - **TV1 (Dương Phan Minh Trí):** Chờ `CNFEncoder` và `DirectSemanticEvaluator` hỗ trợ `PARITY`/`COMPARE_COUNT` đúng schema, gồm giới hạn vùng 8 ô.
+  - **TV2 (Võ Lân Tuấn):** Chờ heuristic nâng cao và cách cấu hình solver để đo so sánh với baseline.
+  - **TV4 (Võ Nguyễn Việt Hoàng):** Chờ GUI nối backend thật và ảnh minh họa để nghiệm thu dữ liệu trên GUI, hoàn thiện phần hình của báo cáo.
+  - **Theo dõi cụ thể tại mục 5:** Dataset, oracle và benchmark `reference-core` đã làm xong; các task còn chờ không được coi là đã nghiệm thu bằng agent thật.
 - ⚠️ **Mình có đang block ai không?:**
-  - Cung cấp schema 2 extensions cho TV1, TV4.
-  - Cung cấp dataset $5\times5$ cho cả nhóm test ứng suất.
+  - Schema extensions, dataset 5×5/extensions và benchmark được chia sẻ trên nhánh `feature/qa-experiments`. Còn cần tạo/merge PR vào `develop` để TV1/TV3/TV4 tích hợp; không coi việc push nhánh là các bạn đã nghiệm thu.
 - 🛡️ **Quy tắc cô lập vùng code:**
   - TV5 làm việc trong `data/puzzles/`, `tests/test_puzzle_schema.py`, `src/experiments/` và LaTeX Mục 1, Mục 5.
 
@@ -83,15 +86,38 @@
 
 ### 4. Checklist hoàn thành Phase 2
 
-- [ ] Cập nhật schema đặc tả cho 2 manh mối mở rộng `PARITY` và `COMPARE_COUNT` trong `docs/puzzle_schema.md`.
-- [ ] Thiết kế và bổ sung tối thiểu 3–5 puzzle $5\times5$ trong `data/puzzles/5x5/`.
-- [ ] Thiết kế và bổ sung các puzzle chứa Extensions trong `data/puzzles/extensions/`.
-- [ ] Cập nhật `tests/test_puzzle_schema.py` pass 100% trên toàn bộ dataset mới.
-- [ ] Cài đặt module `src/experiments/benchmark.py` thu thập đủ 6 chỉ số đo lường.
-- [ ] Viết hàm tự động vẽ đồ thị `matplotlib` và xuất file ảnh cho báo cáo.
+- [x] Cập nhật schema đặc tả cho 2 manh mối mở rộng `PARITY` và `COMPARE_COUNT` trong [docs/context/puzzle_schema.md](context/puzzle_schema.md), mục 6 (16/11/2026). Bao gồm tham số, vùng rỗng/giao nhau và quy tắc highlight; phần triển khai và test extensions vẫn thuộc các task tiếp theo.
+- [x] Thiết kế và bổ sung 3 puzzle $5\times5$ dùng core clues trong [data/puzzles/5x5/](../data/puzzles/5x5/README.md), từ cơ bản đến nâng cao; kiểm tra đáp án nhất quán, nghiệm duy nhất từ toàn bộ manh mối và no-guess loop chỉ dùng public state (16/11/2026).
+- [x] Bổ sung 3 puzzle trong [data/puzzles/extensions/](../data/puzzles/extensions/README.md): parity 3×3, so sánh 3×3 và kết hợp 4×4. Đáp án nhất quán, nghiệm duy nhất và no-guess được kiểm định bằng oracle ngữ nghĩa độc lập; extensions cần thiết ngay từ bước mở đầu (16/11/2026).
+- [x] Mở rộng `tests/test_puzzle_schema.py` cho toàn bộ dataset core và extensions, gồm giới hạn 8 ô, biên 0/1/8/9 ô, vùng giao nhau và nghiệm duy nhất/no-guess. Oracle extensions chỉ dùng để kiểm định dataset; nghiệm thu với encoder/Engine/LogicAgent thật còn chờ hỗ trợ từ TV1/TV3.
+- [x] Audit uniqueness từ toàn bộ manh mối và public no-guess cho đủ 13 puzzle core 3×3/4×4/5×5. Sửa clue D4 của `puzzle_4x4_04` từ SAME(D4, C4) thành SAME(D4, A2), loại nghiệm thứ hai mà không thêm thân phận bí mật vào KB; oracle độc lập xác nhận một nghiệm và 14 bước. Đã mở rộng regression cho toàn bộ core; bộ kiểm thử hiện có **163 test pass** (16/11/2026).
+- [x] Cài đặt [module benchmark](../src/experiments/README.md) thu thập đủ 6 nhóm metrics, xuất CSV/Markdown/manifest, cách ly từng trial bằng process và xử lý hard timeout. Runner `reference-core` đo các module core hiện có; mọi puzzle extensions được giữ trong kết quả với `UNSUPPORTED`.
+- [x] Vẽ hai biểu đồ `matplotlib` headless vào `reports/benchmark/img/`, chỉ tính trial SOLVED với metrics đầy đủ và ghi rõ số trial bị loại khỏi biểu đồ.
+- [ ] Hoàn tất các task nghiệm thu và đo lại đang chờ tại **mục 5 (B1–B6)**; kết quả runner tham chiếu không thay thế số liệu của agent thật.
 - [ ] Soạn thảo xong Mục 1 (`01_phan_cong.tex`) và khung Mục 5 (`05_thuc_nghiem.tex`) trên trang Prism.
 
 > 💡 **Nhắc nhở:** Sau khi hoàn thành toàn bộ checklist trên, tiến hành tạo Pull Request từ `feature/qa-experiments` vào `develop` để chốt Code Freeze trước **23:59 Thứ Bảy, 21/11/2026**.
+
+### 5. Các task cần quay lại khi hết block (cập nhật 16/11/2026)
+
+Các checkbox dưới đây dành cho việc TV5 phải làm sau khi nhận phần phụ thuộc. Chỉ đánh dấu xong khi đã chạy kiểm chứng và có kết quả tương ứng; việc thành viên khác hoàn thành code mới là điều kiện để bắt đầu.
+
+- [ ] **B1 — Nối và nghiệm thu benchmark với LogicAgent thật — CHỜ TV3.** Điều kiện: có interface khởi tạo/chạy agent và cách inject solver, quan sát public KB/state. TV5 viết adapter `module:function` theo [hợp đồng benchmark](../src/experiments/README.md), route mọi SAT call qua `context.solver`, đo đúng KB và số bước; chạy lại bộ core 3×3/4×4/5×5 cùng hai edge cases. Kiểm tra không đoán, không đọc dữ liệu ẩn, trace và counters khớp các lần gọi. Lưu kết quả dưới tên runner/output riêng để đối chiếu với `reference-core`.
+
+- [ ] **B2 — Đối chiếu extensions với encoder thật — CHỜ TV1.** Điều kiện: CNFEncoder và DirectSemanticEvaluator hỗ trợ đủ hai extensions theo [schema](context/puzzle_schema.md). TV5 đối chiếu CNF/SAT với oracle ngữ nghĩa đã có; kiểm tra parity EVEN/ODD, vùng rỗng/một ô, dấu `<`/`>`/`=`, vùng giao nhau và hai vùng giống nhau. Yêu cầu vùng 9 ô bị từ chối bằng `ValueError`, vùng 8 ô hợp lệ; không đổi ngữ nghĩa hoặc giới hạn các core clues.
+
+- [ ] **B3 — Nạp và giải extensions qua toàn bộ pipeline thật — CHỜ TV1 + TV3.** Điều kiện: B2 đạt và Board/Engine/LogicAgent đọc được `PARITY`, hai vùng riêng của `COMPARE_COUNT`, cùng vùng rỗng hợp lệ cho extensions. TV5 bổ sung test tích hợp cho 3 puzzle extensions, xác nhận nghiệm duy nhất và no-guess bằng encoder/DPLL/agent thật, rồi chạy benchmark bằng adapter của B1. Kiểm tra giới hạn 8 ô riêng từng vùng, cả trường hợp hợp hai vùng có 16 ô. Các dòng hiện là `UNSUPPORTED` phải được chạy lại và giữ kết quả thực tế, kể cả lỗi/timeout; không tự sửa status thành SOLVED.
+
+- [ ] **B4 — Đo so sánh heuristic — CHỜ TV2; phần đo agent chờ thêm B1/B3.** Điều kiện: DPLLSolver có cấu hình `default` và ít nhất một heuristic nâng cao (DLIS/MOM), giữ nguyên SolveResult/metrics. TV5 dùng cùng dataset, số lần lặp, timeout và môi trường để đo từng cấu hình; giữ tên runner/output riêng. So sánh runtime, SAT calls, decisions, propagations, backtracks và tỉ lệ giải thành công; giữ cả trường hợp không cải thiện hoặc thất bại để đưa vào Mục 5.
+
+- [ ] **B5 — Nghiệm thu dữ liệu trên GUI thật và nhận ảnh — CHỜ TV4; extensions chờ thêm B3.** Điều kiện: GUI đã nối GameEngine/LogicAgent thật, hỗ trợ hai extensions và highlight hai vùng. TV5 cùng TV4 nạp dataset chính thức, kiểm tra Restart/Hint/Auto Solve, từ chối phán đoán không chứng minh được và che manh mối ẩn. Kiểm tra phần giao của COMPARE_COUNT hiển thị thuộc cả hai vùng, nhận bộ ảnh Light/Dark và các trạng thái cần dùng trong báo cáo. Fixture/mock GUI không thay thế nghiệm thu này.
+
+- [ ] **B6 — Chốt số liệu và hình chính thức cho báo cáo — CHỜ B1/B3; phần so sánh chờ B4, ảnh GUI chờ B5.** TV5 chạy lại benchmark trên bản code tích hợp đã chốt, kiểm tra CSV/Markdown/manifest và hashes, xuất lại hai biểu đồ; đưa số liệu vào `content/05_thuc_nghiem.tex`, phân tích hạn chế trong `content/06_han_che.tex`, cập nhật ảnh vào `img/` trên Prism. Ghi rõ runner/cấu hình và các trường hợp lỗi/timeout; không dùng kết quả `reference-core` hoặc oracle để ghi là kết quả LogicAgent thật.
+
+**Các việc có thể làm ngay, không cần chờ các block trên:**
+
+- [ ] Tạo và nghiệm thu PR từ `feature/qa-experiments` vào `develop` cho schema, dataset, tests và benchmark; các phần cần TV1–TV4 tiếp tục theo B1–B6.
+- [ ] Hoàn thiện và tải bản thảo báo cáo lên Prism sau (tạm hoãn theo yêu cầu). Mục 1/5/6 và phụ lục đã có bản local; khi quay lại cần đo lại sau sửa `puzzle_4x4_04`, cập nhật giới hạn/số test và phân biệt số liệu tham chiếu với agent thật.
 
 ---
 

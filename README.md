@@ -29,6 +29,8 @@ Hệ thống giải tự động trò chơi suy luận logic dạng lưới **Gr
 
 ## 3. Cấu trúc Thư mục (Phase 1)
 
+Định dạng JSON dùng chung, gồm 6 loại manh mối cốt lõi và 2 extensions Phase 2 (`PARITY`, `COMPARE_COUNT`), được đặc tả tại [docs/context/puzzle_schema.md](docs/context/puzzle_schema.md).
+
 ```text
 AIF-Griductive-Solver/
 ├── docs/                       # Tài liệu phân công & định hướng chi tiết từng thành viên
@@ -91,6 +93,14 @@ pip install -r requirements.txt
 ```bash
 pytest -v
 ```
+
+### Chạy benchmark (Phase 2)
+
+```bash
+python -m src.experiments.benchmark --repeats 3 --timeout 5
+```
+
+Xuất CSV, Markdown và biểu đồ tại `reports/benchmark/`. Runner mặc định đo các module core hiện có; extensions được ghi `UNSUPPORTED` trong khi chờ tích hợp LogicAgent/encoder. Xem [hướng dẫn và quy ước metrics](src/experiments/README.md).
 
 ### Quy trình Git cho thành viên
 
