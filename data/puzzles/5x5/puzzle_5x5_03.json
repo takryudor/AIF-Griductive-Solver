@@ -1,0 +1,469 @@
+{
+  "puzzle_id": "puzzle_5x5_03",
+  "size": 5,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Alice",
+      "role": "Doctor",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_A1",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "C1",
+            "D1"
+          ]
+        },
+        "description": "C1 và D1 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Bob",
+      "role": "Teacher",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_B1",
+        "type": "AT_LEAST",
+        "params": {
+          "count": 2,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C1",
+            "D1"
+          ]
+        },
+        "description": "Các ô C1, D1 có ít nhất 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Carol",
+      "role": "Architect",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "E1",
+            "A2",
+            "B2"
+          ]
+        },
+        "description": "Các ô E1, A2, B2 có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "D1",
+      "name": "Daniel",
+      "role": "Lawyer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D1",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "E1",
+            "A2"
+          ]
+        },
+        "description": "E1 và A2 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "E1",
+      "name": "Emma",
+      "role": "Nurse",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_E1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C2",
+            "D2",
+            "E2"
+          ]
+        },
+        "description": "Các ô C2, D2, E2 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "Frank",
+      "role": "Engineer",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A2",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "C2",
+            "D2"
+          ]
+        },
+        "description": "C2 và D2 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Grace",
+      "role": "Artist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B2",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A3",
+            "B3",
+            "C3"
+          ]
+        },
+        "description": "Các ô A3, B3, C3 có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Henry",
+      "role": "Pilot",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C2",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "A3",
+            "B3"
+          ]
+        },
+        "description": "A3 và B3 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "D2",
+      "name": "Iris",
+      "role": "Writer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D2",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "D3",
+            "E3",
+            "A4"
+          ]
+        },
+        "description": "Các ô D3, E3, A4 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "E2",
+      "name": "Jack",
+      "role": "Chef",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_E2",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "D3",
+            "E3"
+          ]
+        },
+        "description": "D3 và E3 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "Kate",
+      "role": "Scientist",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "B4",
+            "C4",
+            "D4"
+          ]
+        },
+        "description": "Các ô B4, C4, D4 có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Liam",
+      "role": "Musician",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B3",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "B4",
+            "C4"
+          ]
+        },
+        "description": "B4 và C4 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Maya",
+      "role": "Librarian",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "E4",
+            "A5",
+            "B5"
+          ]
+        },
+        "description": "Các ô E4, A5, B5 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "D3",
+      "name": "Noah",
+      "role": "Detective",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D3",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "E4",
+            "A5"
+          ]
+        },
+        "description": "E4 và A5 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "E3",
+      "name": "Olivia",
+      "role": "Merchant",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_E3",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C5",
+            "D5",
+            "E5"
+          ]
+        },
+        "description": "Các ô C5, D5, E5 có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "A4",
+      "name": "Paul",
+      "role": "Gardener",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A4",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "C5",
+            "D5"
+          ]
+        },
+        "description": "C5 và D5 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "B4",
+      "name": "Quinn",
+      "role": "Journalist",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B4",
+        "type": "EXACTLY",
+        "params": {
+          "count": 5,
+          "region_type": "NEIGHBORS",
+          "region_value": "C3"
+        },
+        "description": "Các ô láng giềng của C3 có đúng 5 Tội phạm."
+      }
+    },
+    {
+      "coord": "C4",
+      "name": "Rose",
+      "role": "Baker",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C4",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "ROW",
+          "region_value": 5
+        },
+        "description": "Hàng 5 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "D4",
+      "name": "Sam",
+      "role": "Historian",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D4",
+        "type": "AT_MOST",
+        "params": {
+          "count": 2,
+          "region_type": "NEIGHBORS",
+          "region_value": "E5"
+        },
+        "description": "Các ô láng giềng của E5 có nhiều nhất 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "E4",
+      "name": "Tara",
+      "role": "Pharmacist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_E4",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "COL",
+          "region_value": "B"
+        },
+        "description": "Cột B có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "A5",
+      "name": "Uma",
+      "role": "Translator",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A5",
+        "type": "FACT",
+        "params": {
+          "target": "A1",
+          "status": "CRIMINAL"
+        },
+        "description": "A1 là Tội phạm."
+      }
+    },
+    {
+      "coord": "B5",
+      "name": "Victor",
+      "role": "Sailor",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B5",
+        "type": "FACT",
+        "params": {
+          "target": "B1",
+          "status": "INNOCENT"
+        },
+        "description": "B1 là Vô tội."
+      }
+    },
+    {
+      "coord": "C5",
+      "name": "Wendy",
+      "role": "Photographer",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C5",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "ROW",
+          "region_value": 4
+        },
+        "description": "Hàng 4 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "D5",
+      "name": "Xavier",
+      "role": "Dentist",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D5",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": [
+            "A4",
+            "E5"
+          ]
+        },
+        "description": "A4 và E5 có thân phận khác nhau."
+      }
+    },
+    {
+      "coord": "E5",
+      "name": "Zoe",
+      "role": "Biologist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_E5",
+        "type": "EXACTLY",
+        "params": {
+          "count": 3,
+          "region_type": "COL",
+          "region_value": "E"
+        },
+        "description": "Cột E có đúng 3 Tội phạm."
+      }
+    }
+  ]
+}

@@ -255,9 +255,9 @@
         "id": "clue_D4",
         "type": "SAME",
         "params": {
-          "targets": ["D4", "C4"]
+          "targets": ["D4", "A2"]
         },
-        "description": "D4 và C4 có cùng thân phận."
+        "description": "D4 và A2 có cùng thân phận."
       }
     }
   ]

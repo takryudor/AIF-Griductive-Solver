@@ -91,9 +91,12 @@ def test_public_state_is_isolated_and_restart() -> None:
 
 
 def test_all_standard_puzzles_load() -> None:
-    for path in sorted(PUZZLE.parents[1].glob("*x*/*.json")):
-        loaded = Board.from_json(path)
-        assert len(loaded.get_all_coords()) == loaded.size ** 2
+    # Match size directories explicitly: '*x*' also matches 'extensions',
+    # whose clue types require Phase 2 extension support in Board.
+    for size in (3, 4, 5):
+        for path in sorted((PUZZLE.parents[1] / f"{size}x{size}").glob("*.json")):
+            loaded = Board.from_json(path)
+            assert len(loaded.get_all_coords()) == loaded.size ** 2
 
 
 def test_solved_after_all_cards_revealed() -> None:
