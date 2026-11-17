@@ -15,6 +15,7 @@ class ClueView:
     text: str
     region: list[str] = field(default_factory=list)
     params: dict[str, Any] = field(default_factory=dict)
+    regions: list[list[str]] = field(default_factory=list)
 
 @dataclass(frozen=True)
 class CellView:

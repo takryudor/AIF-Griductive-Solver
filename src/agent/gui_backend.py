@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.engine.board import Board
+from src.engine.board import Board, resolve_region_cells
 from src.engine.game_engine import GameEngine
 from src.gui.core.models import CellView, ClueView, HintResult, PublicState, StepResult, Verdict, VerdictResult
 
@@ -31,9 +31,18 @@ class AgentBackend:
             region = [params["target"]]
         elif kind in ("SAME", "DIFFERENT"):
             region = list(params["targets"])
+        elif kind == "COMPARE_COUNT":
+            regions = [resolve_region_cells(size, params[key], allow_empty=True)
+                       for key in ("region_1", "region_2")]
+            order = {f"{chr(65 + col)}{row}": (row, col)
+                     for row in range(1, size + 1) for col in range(size)}
+            region = sorted(set(regions[0]) | set(regions[1]), key=order.__getitem__)
+            return ClueView(raw["id"], owner, kind, raw["description"], region,
+                            dict(params), regions)
         else:
             region = LogicAgent._region(size, params)
-        return ClueView(raw["id"], owner, kind, raw["description"], region, dict(params))
+        return ClueView(raw["id"], owner, kind, raw["description"], region,
+                        dict(params), [region])
 
     def load(self, path: str | Path) -> PublicState:
         candidate = LogicAgent(GameEngine(Board.from_json(path)))

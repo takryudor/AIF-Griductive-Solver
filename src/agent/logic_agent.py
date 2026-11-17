@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
+from src.engine.board import resolve_region_cells
 from src.engine.game_engine import GameEngine
 from src.logic.cnf_encoder import CNFEncoder
 from src.logic.var_manager import VarManager
@@ -22,6 +23,7 @@ class LogicAgent:
         self.encoder = CNFEncoder(self.vars)
         self.solver = DPLLSolver()
         self.trace = DeductionTraceLogger()
+        self._query_log: list[dict[str, Any]] | None = None
 
     def _knowledge(self, state: dict[str, Any] | None = None,
                    clues: list[dict[str, Any]] | None = None,
@@ -37,6 +39,8 @@ class LogicAgent:
                 region = [params["target"]]
             elif kind in ("SAME", "DIFFERENT"):
                 region = params["targets"]
+            elif kind == "COMPARE_COUNT":
+                region = []
             else:
                 region = self._region(state["size"], params)
             encoded.append((clue, region))
@@ -46,23 +50,24 @@ class LogicAgent:
 
     @staticmethod
     def _region(size: int, params: dict[str, Any]) -> list[str]:
-        kind, value = params.get("region_type"), params.get("region_value")
-        if kind == "ROW":
-            return [f"{chr(65 + col)}{value}" for col in range(size)]
-        if kind == "COL":
-            return [f"{value}{row}" for row in range(1, size + 1)]
-        if kind == "EXPLICIT":
-            return list(value)
-        if kind == "NEIGHBORS":
-            col, row = ord(value[0]) - 65, int(value[1:])
-            return [f"{chr(65 + c)}{r}" for r in range(max(1, row - 1), min(size, row + 1) + 1)
-                    for c in range(max(0, col - 1), min(size - 1, col + 1) + 1)
-                    if (c, r) != (col, row)]
-        raise ValueError(f"Unsupported region: {kind}")
+        return resolve_region_cells(size, params, allow_empty=True)
 
-    def _solve(self, kb: list[list[int]], assumption: int | None = None) -> SolveResult:
+    def _solve(
+        self,
+        kb: list[list[int]],
+        assumption: int | None = None,
+        label: str = "KB",
+    ) -> SolveResult:
         formula = kb if assumption is None else kb + [[assumption]]
-        return self.solver.solve(formula, self.vars.primary_vars)
+        num_vars = self.vars.primary_vars + self.vars.stats()["aux_vars"]
+        result = self.solver.solve(formula, num_vars)
+        if self._query_log is not None:
+            self._query_log.append({
+                "assumption": label,
+                "status": result.status,
+                "metrics": asdict(result.metrics),
+            })
+        return result
 
     @staticmethod
     def _query(label: str, result: SolveResult) -> dict[str, Any]:
@@ -72,26 +77,26 @@ class LogicAgent:
         """Return CRIMINAL, INNOCENT, UNKNOWN, or INCONSISTENT."""
         variable = self.vars.get_var(coord)
         kb = self._knowledge()
-        if self._solve(kb).status == "UNSAT":
+        if self._solve(kb, label="KB consistency").status == "UNSAT":
             return "INCONSISTENT"
-        if self._solve(kb, -variable).status == "UNSAT":
+        if self._solve(kb, -variable, f"{coord}=CRIMINAL").status == "UNSAT":
             return "CRIMINAL"
-        if self._solve(kb, variable).status == "UNSAT":
+        if self._solve(kb, variable, f"{coord}=INNOCENT").status == "UNSAT":
             return "INNOCENT"
         return "UNKNOWN"
 
     def _find(self) -> tuple[str, str] | None:
         state = self.engine.get_public_state()
         kb = self._knowledge(state)
-        if self._solve(kb).status == "UNSAT":
+        if self._solve(kb, label="KB consistency").status == "UNSAT":
             raise ValueError("INCONSISTENT public knowledge")
         for cell in state["cells"]:
             if cell["is_revealed"]:
                 continue
             variable = self.vars.get_var(cell["coord"])
-            if self._solve(kb, -variable).status == "UNSAT":
+            if self._solve(kb, -variable, f"{cell['coord']}=CRIMINAL").status == "UNSAT":
                 return cell["coord"], "CRIMINAL"
-            if self._solve(kb, variable).status == "UNSAT":
+            if self._solve(kb, variable, f"{cell['coord']}=INNOCENT").status == "UNSAT":
                 return cell["coord"], "INNOCENT"
         return None
 
@@ -106,7 +111,8 @@ class LogicAgent:
         for clue in clues:
             trial = [item for item in survivors if item["id"] != clue["id"]]
             kb = self._knowledge(state, trial)
-            if self._solve(kb).status == "SAT" and self._solve(kb, variable).status == "UNSAT":
+            if (self._solve(kb, label=f"Support without {clue['id']}").status == "SAT"
+                    and self._solve(kb, variable, f"{coord} opposite verdict").status == "UNSAT"):
                 survivors = trial
         return [clue["id"] for clue in survivors]
 
@@ -121,6 +127,16 @@ class LogicAgent:
 
     def prove(self, coord: str, verdict: str) -> dict[str, Any]:
         """Verify an asserted verdict against public knowledge before revealing it."""
+        owns_log = self._query_log is None
+        if owns_log:
+            self._query_log = []
+        try:
+            return self._prove(coord, verdict)
+        finally:
+            if owns_log:
+                self._query_log = None
+
+    def _prove(self, coord: str, verdict: str) -> dict[str, Any]:
         state = self.engine.get_public_state()
         target = next((cell for cell in state["cells"] if cell["coord"] == coord), None)
         if target is None or target["is_revealed"]:
@@ -132,20 +148,25 @@ class LogicAgent:
         support = self._support(coord, verdict)
         kb = self._knowledge()
         variable = self.vars.get_var(coord)
-        queries = [self._query("KB", self._solve(kb)),
-                   self._query(f"{coord}={'INNOCENT' if verdict == 'CRIMINAL' else 'CRIMINAL'}",
-                               self._solve(kb, -variable if verdict == "CRIMINAL" else variable))]
+        self._solve(kb, label="KB before reveal")
+        opposite = -variable if verdict == "CRIMINAL" else variable
+        self._solve(kb, opposite,
+                    f"{coord}={'INNOCENT' if verdict == 'CRIMINAL' else 'CRIMINAL'}")
         revealed = self.engine.apply_proved_verdict(coord, verdict)
         entry = self.trace.record(coord=coord, verdict=verdict, support=support,
-                                  queries=queries, revealed_clue=revealed["clue"])
+                                  queries=self._query_log or [], revealed_clue=revealed["clue"])
         return {"status": "PROVED", "coord": coord, "verdict": verdict,
                 "support": support, "revealed": revealed, "trace": entry}
 
     def step(self) -> dict[str, Any]:
-        hint = self.hint()
-        if hint["status"] != "PROVABLE":
-            return hint
-        return self.prove(hint["coord"], hint["verdict"])
+        self._query_log = []
+        try:
+            hint = self.hint()
+            if hint["status"] != "PROVABLE":
+                return hint
+            return self._prove(hint["coord"], hint["verdict"])
+        finally:
+            self._query_log = None
 
     def solve_all(self) -> dict[str, Any]:
         steps = []
@@ -161,11 +182,12 @@ class LogicAgent:
             raise ValueError("Full clue list must be supplied explicitly for uniqueness audit")
         state = self.engine.get_public_state()
         kb = self._knowledge(state, clues, include_verdicts=False)
-        first = self._solve(kb)
+        num_vars = self.vars.primary_vars + self.vars.stats()["aux_vars"]
+        first = self.solver.solve(kb, num_vars)
         if first.status == "UNSAT":
             return "INCONSISTENT"
         block = [-var if first.model[var] else var for var in range(1, self.vars.primary_vars + 1)]
-        return "UNIQUE" if self.solver.solve(kb + [block], self.vars.primary_vars).status == "UNSAT" else "AMBIGUOUS"
+        return "UNIQUE" if self.solver.solve(kb + [block], num_vars).status == "UNSAT" else "AMBIGUOUS"
 
     def restart(self) -> None:
         self.engine.restart()

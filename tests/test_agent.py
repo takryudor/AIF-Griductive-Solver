@@ -25,7 +25,9 @@ def test_no_guess_solution_and_trace() -> None:
                             "support": ["clue_A1"]}
     first = agent.step()
     assert first["status"] == "PROVED"
-    assert first["trace"]["queries"][1]["status"] == "UNSAT"
+    assert len(first["trace"]["queries"]) > 2
+    assert first["trace"]["queries"][-1]["status"] == "UNSAT"
+    assert first["trace"]["queries"][-1]["assumption"] == "A2=INNOCENT"
     assert first["trace"]["revealed_clue"]["id"] == "clue_A2"
     assert agent.solve_all()["status"] == "SOLVED"
     assert agent.engine.is_solved()
@@ -88,3 +90,57 @@ def test_all_standard_puzzles_solve_without_guessing() -> None:
             assert result["status"] == "SOLVED", path
             assert agent.engine.is_solved()
             assert len(agent.trace.steps) == len(result["steps"])
+
+
+def test_extension_puzzles_load_through_real_gui_backend() -> None:
+    root = PUZZLE.parents[1] / "extensions"
+    paths = sorted(root.glob("*.json"))
+    assert len(paths) == 3
+    for path in paths:
+        backend = AgentBackend(path)
+        state = backend.get_public_state()
+        assert state.revealed_clues
+        for clue in state.revealed_clues:
+            if clue.type == "COMPARE_COUNT":
+                assert len(clue.regions) == 2
+                assert set(clue.region) == set(clue.regions[0]) | set(clue.regions[1])
+            else:
+                assert len(clue.regions) == 1
+        agent = backend.agent
+        assert agent is not None
+        assert agent.solve_all()["status"] == "SOLVED"
+        puzzle = json.loads(path.read_text(encoding="utf-8"))
+        clues = [cell["clue"] for cell in puzzle["cells"]]
+        assert agent.check_uniqueness(clues) == "UNIQUE"
+
+
+@pytest.mark.parametrize("extension_file, region_key", [
+    ("puzzle_ext_parity_3x3_01.json", "region_value"),
+    ("puzzle_ext_compare_3x3_01.json", "region_1"),
+])
+def test_board_rejects_extension_regions_over_eight_cells(
+    extension_file: str, region_key: str,
+) -> None:
+    path = PUZZLE.parents[1] / "extensions" / extension_file
+    puzzle = json.loads(path.read_text(encoding="utf-8"))
+    params = puzzle["cells"][0]["clue"]["params"]
+    if region_key == "region_value":
+        params[region_key] = [f"{chr(65 + col)}{row}" for row in range(1, 4) for col in range(3)]
+    else:
+        params[region_key] = {
+            "region_type": "EXPLICIT",
+            "region_value": [f"{chr(65 + col)}{row}" for row in range(1, 4) for col in range(3)],
+        }
+    with pytest.raises(ValueError, match="maximum is 8"):
+        Board(puzzle)
+
+
+def test_empty_extension_region_is_valid_but_odd_parity_is_inconsistent() -> None:
+    path = PUZZLE.parents[1] / "extensions" / "puzzle_ext_parity_3x3_01.json"
+    puzzle = json.loads(path.read_text(encoding="utf-8"))
+    clue = puzzle["cells"][0]["clue"]
+    clue["params"]["region_value"] = []
+    assert clue["params"]["parity"] == "ODD"
+    agent = LogicAgent(GameEngine(Board(puzzle)))
+    with pytest.raises(ValueError, match="INCONSISTENT"):
+        agent.hint()
