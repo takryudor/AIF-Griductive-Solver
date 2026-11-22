@@ -13,6 +13,7 @@ import sys
 from .runners import TrialResult
 
 CHART_NAMES = ("runtime_by_size.png", "propagations_vs_backtracks.png")
+DEFAULT_DPI = 300
 
 _FALLBACK_COLORS = ("#2B6CB0", "#DD6B20", "#2F855A", "#805AD5", "#B83280", "#0D9488")
 _RUNNER_COLORS = ("#4A5568", "#2B6CB0", "#DD6B20", "#2F855A", "#805AD5")
@@ -240,7 +241,7 @@ def _configure_symlog_y(axis, values: list[float], *, linthresh: float, bottom: 
     axis.set_ylim(bottom=bottom, top=max(max_val * 1.45, ticks[-1] * 1.12))
 
 
-def plot_results(rows: list[TrialResult], image_dir: Path) -> None:
+def plot_results(rows: list[TrialResult], image_dir: Path, *, dpi: int = DEFAULT_DPI) -> None:
     """Render runtime/SAT-call summary and propagations-vs-decisions/backtracks charts."""
     image_dir.mkdir(parents=True, exist_ok=True)
     plt = _import_pyplot(image_dir.parent)
@@ -333,7 +334,7 @@ def plot_results(rows: list[TrialResult], image_dir: Path) -> None:
             figure.suptitle(f"Runtime and SAT cost — {runners[0]}", fontsize=12, fontweight="bold")
         figure.text(0.5, 0.015, note, ha="center", fontsize=8, color="#4A5568")
         figure.tight_layout(rect=(0, 0.05, 1, 0.94 if len(runners) == 1 else 1.0))
-        figure.savefig(image_dir / CHART_NAMES[0], dpi=220)
+        figure.savefig(image_dir / CHART_NAMES[0], dpi=dpi)
     finally:
         plt.close(figure)
 
@@ -425,12 +426,12 @@ def plot_results(rows: list[TrialResult], image_dir: Path) -> None:
         figure.text(0.5, 0.015, note, ha="center", fontsize=8, color="#4A5568")
         top_rect = 0.84 if keys and len(runners) == 1 else (0.89 if keys else (0.94 if len(runners) == 1 else 1.0))
         figure.tight_layout(rect=(0, 0.05, 1, top_rect))
-        figure.savefig(image_dir / CHART_NAMES[1], dpi=220)
+        figure.savefig(image_dir / CHART_NAMES[1], dpi=dpi)
     finally:
         plt.close(figure)
 
 
-def plot_comparison(rows: list[TrialResult], output_path: Path) -> None:
+def plot_comparison(rows: list[TrialResult], output_path: Path, *, dpi: int = DEFAULT_DPI) -> None:
     """Compare runtime and SAT calls across multiple runners on the same dataset groups."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     plt = _import_pyplot(output_path.parent)
@@ -508,7 +509,7 @@ def plot_comparison(rows: list[TrialResult], output_path: Path) -> None:
             ha="center", fontsize=8, color="#4A5568",
         )
         figure.tight_layout(rect=(0, 0.05, 1, 0.94))
-        figure.savefig(output_path, dpi=220)
+        figure.savefig(output_path, dpi=dpi)
     finally:
         plt.close(figure)
 
@@ -519,15 +520,16 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--replot", type=Path, help="Re-generate standard charts from one benchmark_results.csv")
     mode.add_argument("--compare", nargs="+", type=Path, help="One or more benchmark_results.csv files to compare")
     parser.add_argument("--output", type=Path, required=True, help="Output image directory (--replot) or PNG path (--compare)")
+    parser.add_argument("--dpi", type=int, default=DEFAULT_DPI, help="PNG output resolution in DPI")
     args = parser.parse_args(argv)
 
     if args.replot is not None:
         rows = load_trials_csv(args.replot)
-        plot_results(rows, args.output)
+        plot_results(rows, args.output, dpi=args.dpi)
         return 0
 
     rows = [row for csv_path in args.compare for row in load_trials_csv(csv_path)]
-    plot_comparison(rows, args.output)
+    plot_comparison(rows, args.output, dpi=args.dpi)
     return 0
 
 
