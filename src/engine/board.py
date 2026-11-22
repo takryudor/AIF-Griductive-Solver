@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.logic.coords import resolve_region
+
 
 def resolve_region_cells(
     size: int,
@@ -19,42 +21,16 @@ def resolve_region_cells(
     *,
     allow_empty: bool = False,
     anchor_coord: str | None = None,
+    max_cells: int | None = None,
 ) -> list[str]:
     """Resolve and validate one region specification against a board size."""
-    if not isinstance(params, dict):
-        raise TypeError("Region parameters must be an object")
-    kind, value = params.get("region_type"), params.get("region_value")
-    valid_coords = {f"{chr(65 + col)}{row}" for row in range(1, size + 1)
-                    for col in range(size)}
-    if kind == "ROW":
-        if type(value) is not int or not 1 <= value <= size:
-            raise ValueError("Invalid row")
-        cells = [f"{chr(65 + col)}{value}" for col in range(size)]
-    elif kind == "COL":
-        if not isinstance(value, str) or len(value) != 1 or not "A" <= value <= chr(64 + size):
-            raise ValueError("Invalid column")
-        cells = [f"{value}{row}" for row in range(1, size + 1)]
-    elif kind == "NEIGHBORS":
-        center = value if value is not None else anchor_coord
-        if not isinstance(center, str) or center not in valid_coords:
-            raise ValueError("Invalid neighbor center")
-        col, row = ord(center[0]) - 65, int(center[1:])
-        cells = [f"{chr(65 + col_index)}{row_index}"
-                 for row_index in range(max(1, row - 1), min(size, row + 1) + 1)
-                 for col_index in range(max(0, col - 1), min(size - 1, col + 1) + 1)
-                 if (col_index, row_index) != (col, row)]
-    elif kind == "EXPLICIT":
-        if not isinstance(value, list) or any(not isinstance(coord, str) or coord not in valid_coords
-                                              for coord in value):
-            raise ValueError("Invalid explicit region")
-        if len(set(value)) != len(value):
-            raise ValueError("Explicit region contains duplicate coordinates")
-        if not value and not allow_empty:
-            raise ValueError("Explicit region must not be empty")
-        cells = list(value)
-    else:
-        raise ValueError(f"Unsupported region type: {kind}")
-    return cells
+    return resolve_region(
+        size,
+        params,
+        allow_empty=allow_empty,
+        anchor_coord=anchor_coord,
+        max_cells=max_cells,
+    )
 
 
 @dataclass
@@ -133,20 +109,14 @@ class Board:
             elif kind == "PARITY":
                 if params.get("parity") not in ("EVEN", "ODD") or "count" in params or "k" in params:
                     raise ValueError(f"Invalid PARITY clue at {cell.coord}")
-                region = resolve_region_cells(self.size, params, allow_empty=True)
-                if len(region) > 8:
-                    raise ValueError(f"PARITY region at {cell.coord} has {len(region)} cells; maximum is 8")
+                region = resolve_region(self.size, params, allow_empty=True, max_cells=8)
             elif kind == "COMPARE_COUNT":
                 if params.get("op") not in ("<", ">", "="):
                     raise ValueError(f"Invalid COMPARE_COUNT operator at {cell.coord}")
                 if any(key in params for key in ("region1", "left", "right", "operator")):
                     raise ValueError(f"Invalid COMPARE_COUNT fields at {cell.coord}")
                 for key in ("region_1", "region_2"):
-                    region = resolve_region_cells(self.size, params.get(key), allow_empty=True)
-                    if len(region) > 8:
-                        raise ValueError(
-                            f"COMPARE_COUNT {key} at {cell.coord} has {len(region)} cells; maximum is 8"
-                        )
+                    region = resolve_region(self.size, params.get(key), allow_empty=True, max_cells=8)
             else:
                 raise ValueError(f"Unsupported clue type at {cell.coord}: {kind}")
 

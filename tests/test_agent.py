@@ -9,6 +9,7 @@ from src.agent.gui_backend import AgentBackend
 from src.agent.logic_agent import LogicAgent
 from src.engine.board import Board
 from src.engine.game_engine import GameEngine
+from src.solver.dpll import DPLLSolver
 
 
 PUZZLE = Path(__file__).resolve().parents[1] / "data/puzzles/3x3/puzzle_3x3_01.json"
@@ -55,6 +56,24 @@ def test_ambiguous_and_inconsistent_public_knowledge() -> None:
     assert agent.check_entailment("A2") == "INCONSISTENT"
     with pytest.raises(ValueError, match="INCONSISTENT"):
         agent.step()
+
+
+def test_agent_solver_injection_and_edge_case_fixtures() -> None:
+    custom_solver = DPLLSolver()
+    agent = LogicAgent(GameEngine(Board.from_json(PUZZLE)), solver=custom_solver)
+    assert agent.solver is custom_solver
+
+    edge_dir = PUZZLE.parents[1] / "edge_cases"
+    ambiguous_board = Board.from_json(edge_dir / "puzzle_edge_ambiguous.json")
+    ambiguous_data = json.loads((edge_dir / "puzzle_edge_ambiguous.json").read_text(encoding="utf-8"))
+    ambiguous_agent = LogicAgent(GameEngine(ambiguous_board))
+    assert ambiguous_agent.hint()["status"] == "AMBIGUOUS"
+    assert ambiguous_agent.check_uniqueness([c["clue"] for c in ambiguous_data["cells"]]) == "AMBIGUOUS"
+
+    inconsistent_board = Board.from_json(edge_dir / "puzzle_edge_inconsistent.json")
+    inconsistent_data = json.loads((edge_dir / "puzzle_edge_inconsistent.json").read_text(encoding="utf-8"))
+    inconsistent_agent = LogicAgent(GameEngine(inconsistent_board))
+    assert inconsistent_agent.check_uniqueness([c["clue"] for c in inconsistent_data["cells"]]) == "INCONSISTENT"
 
 
 def test_uniqueness_audits_only_explicit_full_clues() -> None:

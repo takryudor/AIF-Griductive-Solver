@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.engine.board import Board, resolve_region_cells
+from src.engine.board import Board
 from src.engine.game_engine import GameEngine
 from src.gui.core.models import CellView, ClueView, HintResult, PublicState, StepResult, Verdict, VerdictResult
+from src.logic.coords import resolve_region
 
 from .logic_agent import LogicAgent
 
@@ -32,7 +33,7 @@ class AgentBackend:
         elif kind in ("SAME", "DIFFERENT"):
             region = list(params["targets"])
         elif kind == "COMPARE_COUNT":
-            regions = [resolve_region_cells(size, params[key], allow_empty=True)
+            regions = [resolve_region(size, params[key], allow_empty=True)
                        for key in ("region_1", "region_2")]
             order = {f"{chr(65 + col)}{row}": (row, col)
                      for row in range(1, size + 1) for col in range(size)}
@@ -40,7 +41,7 @@ class AgentBackend:
             return ClueView(raw["id"], owner, kind, raw["description"], region,
                             dict(params), regions)
         else:
-            region = LogicAgent._region(size, params)
+            region = resolve_region(size, params, allow_empty=True)
         return ClueView(raw["id"], owner, kind, raw["description"], region,
                         dict(params), [region])
 

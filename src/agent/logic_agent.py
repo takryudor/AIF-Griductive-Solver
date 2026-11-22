@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from src.engine.board import resolve_region_cells
 from src.engine.game_engine import GameEngine
 from src.logic.cnf_encoder import CNFEncoder
+from src.logic.coords import resolve_region
 from src.logic.var_manager import VarManager
 from src.solver.dpll import DPLLSolver, SolveResult
 
@@ -17,11 +17,11 @@ from .trace_logger import DeductionTraceLogger
 class LogicAgent:
     """The engine is used only through its public snapshot during inference."""
 
-    def __init__(self, engine: GameEngine) -> None:
+    def __init__(self, engine: GameEngine, solver: DPLLSolver | None = None) -> None:
         self.engine = engine
         self.vars = VarManager(engine.get_public_state()["size"])
         self.encoder = CNFEncoder(self.vars)
-        self.solver = DPLLSolver()
+        self.solver = solver if solver is not None else DPLLSolver()
         self.trace = DeductionTraceLogger()
         self._query_log: list[dict[str, Any]] | None = None
 
@@ -42,15 +42,11 @@ class LogicAgent:
             elif kind == "COMPARE_COUNT":
                 region = []
             else:
-                region = self._region(state["size"], params)
+                region = resolve_region(state["size"], params, allow_empty=True)
             encoded.append((clue, region))
         verdicts = ({cell["coord"]: cell["verdict"] == "CRIMINAL" for cell in visible}
                     if include_verdicts else {})
         return self.encoder.build_kb(encoded, verdicts)
-
-    @staticmethod
-    def _region(size: int, params: dict[str, Any]) -> list[str]:
-        return resolve_region_cells(size, params, allow_empty=True)
 
     def _solve(
         self,
@@ -68,10 +64,6 @@ class LogicAgent:
                 "metrics": asdict(result.metrics),
             })
         return result
-
-    @staticmethod
-    def _query(label: str, result: SolveResult) -> dict[str, Any]:
-        return {"assumption": label, "status": result.status, "metrics": asdict(result.metrics)}
 
     def check_entailment(self, coord: str) -> str:
         """Return CRIMINAL, INNOCENT, UNKNOWN, or INCONSISTENT."""
@@ -136,16 +128,24 @@ class LogicAgent:
             if owns_log:
                 self._query_log = None
 
-    def _prove(self, coord: str, verdict: str) -> dict[str, Any]:
+    def _prove(
+        self,
+        coord: str,
+        verdict: str,
+        *,
+        support: list[str] | None = None,
+        skip_entailment_check: bool = False,
+    ) -> dict[str, Any]:
         state = self.engine.get_public_state()
         target = next((cell for cell in state["cells"] if cell["coord"] == coord), None)
         if target is None or target["is_revealed"]:
             raise ValueError(f"Unknown or already revealed coordinate: {coord}")
         if verdict not in ("CRIMINAL", "INNOCENT"):
             raise ValueError(f"Invalid verdict: {verdict}")
-        if self.check_entailment(coord) != verdict:
+        if not skip_entailment_check and self.check_entailment(coord) != verdict:
             raise ValueError(f"Verdict is not entailed: {coord}={verdict}")
-        support = self._support(coord, verdict)
+        if support is None:
+            support = self._support(coord, verdict)
         kb = self._knowledge()
         variable = self.vars.get_var(coord)
         self._solve(kb, label="KB before reveal")
@@ -164,7 +164,12 @@ class LogicAgent:
             hint = self.hint()
             if hint["status"] != "PROVABLE":
                 return hint
-            return self._prove(hint["coord"], hint["verdict"])
+            return self._prove(
+                hint["coord"],
+                hint["verdict"],
+                support=hint["support"],
+                skip_entailment_check=True,
+            )
         finally:
             self._query_log = None
 
