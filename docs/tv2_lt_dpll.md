@@ -62,8 +62,10 @@
 
 ### 4. Checklist hoàn thành Phase 2
 
-- [ ] Cài đặt ít nhất một heuristic phân nhánh nâng cao (DLIS hoặc MOM) trong `src/solver/dpll.py`.
-- [ ] Viết test so sánh hiệu năng (số decisions/backtracks) giữa heuristic cơ bản và heuristic nâng cao trong `tests/test_dpll.py`.
+> DLIS: đếm literal trong CNF đã rút gọn; hòa chọn ID nhỏ nhất, ưu tiên literal dương, thử dấu được chọn trước. `DPLLSolver(heuristic="dlis")`; mặc định giữ baseline. Test so sánh và đối chiếu vét cạn có trong `tests/test_dpll.py`. Toàn bộ test chưa pass do thiếu matplotlib; phối hợp TV1 và báo cáo Prism chưa xác nhận.
+
+- [x] Cài đặt ít nhất một heuristic phân nhánh nâng cao (DLIS hoặc MOM) trong `src/solver/dpll.py`.
+- [x] Viết test so sánh hiệu năng (số decisions/backtracks) giữa heuristic cơ bản và heuristic nâng cao trong `tests/test_dpll.py`.
 - [ ] Đảm bảo 100% unit tests của dự án đều pass, không làm gãy interface của `solve()`.
 - [ ] Phối hợp cùng TV1 đánh giá thời gian giải trên các câu đố chứa Extensions.
 - [ ] Hoàn thành phần DPLL Solver trên trang Prism (`content/04_thuat_toan.tex`).

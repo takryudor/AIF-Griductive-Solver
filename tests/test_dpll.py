@@ -79,3 +79,39 @@ def test_invalid_dimacs_input_is_rejected() -> None:
     with pytest.raises(ValueError):
         solve([[2]], 1)
 
+
+
+def test_dlis_polarity_ties_and_comparison():
+    solver = DPLLSolver(heuristic="dlis")
+    assert solver.select_dlis([[-2, 1], [-2, -1], [2, 3]], {}) == -2
+    assert solver.select_dlis([[2, -1], [1, -2]], {}) == 1
+    formula = [[-1, 2], [-1, -2], [-1, 3]]
+    baseline = DPLLSolver().solve(formula, 3)
+    advanced = solver.solve(formula, 3)
+    assert baseline.status == advanced.status == "SAT"
+    assert satisfies(formula, advanced.model)
+    assert advanced.metrics.backtracks < baseline.metrics.backtracks
+
+
+def test_heuristics_match_brute_force():
+    import itertools
+    import random
+    rng = random.Random(1234)
+    for n in range(1, 5):
+        for _ in range(100):
+            formula = [[rng.choice((-1, 1)) * rng.randint(1, n)
+                        for _ in range(rng.randrange(4))]
+                       for _ in range(rng.randrange(7))]
+            expected = any(satisfies(formula, dict(enumerate(values, 1)))
+                           for values in itertools.product((False, True), repeat=n))
+            for heuristic in ("default", "dlis"):
+                result = DPLLSolver(heuristic).solve(formula, n)
+                assert (result.status == "SAT") == expected
+                if expected:
+                    assert satisfies(formula, result.model)
+
+
+def test_unknown_heuristic_is_rejected():
+    import pytest
+    with pytest.raises(ValueError):
+        DPLLSolver("unknown")
