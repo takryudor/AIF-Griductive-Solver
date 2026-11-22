@@ -100,9 +100,193 @@ class TestVarManager:
         with pytest.raises(ValueError):
             VarManager(27)
 
+    def test_aux_var_reset(self) -> None:
+        vm = VarManager(3)
+        aux1 = vm.allocate_aux_var()
+        aux2 = vm.allocate_aux_var()
+        assert aux1 == 10
+        assert aux2 == 11
+        assert vm.stats()["aux_vars"] == 2
+        vm.reset_auxiliary_variables()
+        assert vm.stats()["aux_vars"] == 0
+        assert vm.allocate_aux_var() == 10
+
 
 class TestCNFEncoder:
     """Kiểm thử mã hóa CNF cho 6 manh mối cốt lõi, từ khóa NO và phán đoán."""
+
+
+class TestParityEncoding:
+    """Kiểm thử mã hóa CNF cho manh mối mở rộng PARITY."""
+
+
+class TestCompareCountEncoding:
+    """Kiểm thử mã hóa CNF cho manh mối mở rộng COMPARE_COUNT."""
+
+    def test_compare_count_empty_regions(self) -> None:
+        from src.solver.dpll import DPLLSolver
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        solver = DPLLSolver()
+
+        # [] = [] -> SAT
+        clauses_eq = encoder.encode_compare_count([], "=", [])
+        assert solver.solve(clauses_eq, vm.primary_vars + vm.stats()["aux_vars"]).status == "SAT"
+
+        # [] < [] -> UNSAT
+        vm.reset_auxiliary_variables()
+        clauses_lt = encoder.encode_compare_count([], "<", [])
+        assert solver.solve(clauses_lt, vm.primary_vars + vm.stats()["aux_vars"]).status == "UNSAT"
+
+        # [] > [] -> UNSAT
+        vm.reset_auxiliary_variables()
+        clauses_gt = encoder.encode_compare_count([], ">", [])
+        assert solver.solve(clauses_gt, vm.primary_vars + vm.stats()["aux_vars"]).status == "UNSAT"
+
+    def test_compare_count_disjoint_regions(self) -> None:
+        from src.solver.dpll import DPLLSolver
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        solver = DPLLSolver()
+
+        # R1 = [A1], R2 = [B1], op = '<'
+        clauses = encoder.encode_compare_count(["A1"], "<", ["B1"])
+        total_vars = vm.primary_vars + vm.stats()["aux_vars"]
+
+        # A1=False, B1=True -> 0 < 1 -> SAT
+        assert solver.solve(clauses + [[-1], [2]], total_vars).status == "SAT"
+        # A1=True, B1=False -> 1 < 0 -> UNSAT
+        assert solver.solve(clauses + [[1], [-2]], total_vars).status == "UNSAT"
+        # A1=True, B1=True -> 1 < 1 -> UNSAT
+        assert solver.solve(clauses + [[1], [2]], total_vars).status == "UNSAT"
+
+    def test_compare_count_overlapping_regions(self) -> None:
+        from src.solver.dpll import DPLLSolver
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        solver = DPLLSolver()
+
+        # Left = [A1, B1], Right = [B1, C1], op = '='
+        clauses_eq = encoder.encode_compare_count(["A1", "B1"], "=", ["B1", "C1"])
+        total_vars = vm.primary_vars + vm.stats()["aux_vars"]
+
+        # A1=True, B1=True, C1=True -> Left=2, Right=2 -> SAT
+        assert solver.solve(clauses_eq + [[1], [2], [3]], total_vars).status == "SAT"
+        # A1=True, B1=True, C1=False -> Left=2, Right=1 -> UNSAT for '='
+        assert solver.solve(clauses_eq + [[1], [2], [-3]], total_vars).status == "UNSAT"
+
+    def test_compare_count_validation_and_size_limits(self) -> None:
+        vm = VarManager(5)
+        encoder = CNFEncoder(vm)
+
+        coords_8_a = [f"A{i}" for i in range(1, 6)] + [f"B{i}" for i in range(1, 4)]
+        coords_8_b = [f"C{i}" for i in range(1, 6)] + [f"D{i}" for i in range(1, 4)]
+        # Two 8-cell disjoint regions (16 cells total) must be accepted
+        clauses = encoder.encode_compare_count(coords_8_a, "<", coords_8_b)
+        assert len(clauses) > 0
+
+        # Reject region with 9 cells
+        coords_9 = coords_8_a + ["B4"]
+        with pytest.raises(ValueError, match="maximum is 8"):
+            encoder.encode_compare_count(coords_9, "<", coords_8_b)
+        with pytest.raises(ValueError, match="maximum is 8"):
+            encoder.encode_compare_count(coords_8_a, "<", coords_9)
+
+        # Invalid operators
+        with pytest.raises(ValueError, match="op must be '<', '>', or '='"):
+            encoder.encode_compare_count(["A1"], "<=", ["B1"])
+        with pytest.raises(ValueError, match="op must be '<', '>', or '='"):
+            encoder.encode_compare_count(["A1"], "==", ["B1"])
+
+        # Duplicate cells rejection
+        with pytest.raises(ValueError, match="duplicate"):
+            encoder.encode_compare_count(["A1", "A1"], "<", ["B1"])
+        with pytest.raises(ValueError, match="duplicate"):
+            encoder.encode_compare_count(["A1"], "<", ["B1", "B1"])
+
+    def test_compare_count_clue_dispatch_and_alias_rejection(self) -> None:
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+
+        # Valid clue dispatch
+        clue = {
+            "type": "COMPARE_COUNT",
+            "params": {
+                "region_1": {"region_type": "ROW", "region_value": 1},
+                "op": "<",
+                "region_2": {"region_type": "COL", "region_value": "B"}
+            }
+        }
+        clauses = encoder.encode_clue(clue, [])
+        assert len(clauses) > 0
+
+        # Rejection of aliases
+        bad_clue = {
+            "type": "COMPARE_COUNT",
+            "params": {
+                "left": {"region_type": "ROW", "region_value": 1},
+                "op": "<",
+                "right": {"region_type": "COL", "region_value": "B"}
+            }
+        }
+        with pytest.raises(ValueError, match="region_1, op, and region_2"):
+            encoder.encode_clue(bad_clue, [])
+
+
+    def test_parity_empty_region(self) -> None:
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        assert encoder.encode_parity([], "EVEN") == []
+        assert encoder.encode_parity([], "ODD") == [[]]
+
+    def test_parity_single_cell(self) -> None:
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        assert encoder.encode_parity(["A1"], "EVEN") == [[-1]]
+        assert encoder.encode_parity(["A1"], "ODD") == [[1]]
+
+    def test_parity_two_cells(self) -> None:
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        # 2 cells: A1=1, B1=2
+        # EVEN: 1 ^ 2 = 0 -> aux output is False
+        clauses_even = encoder.encode_parity(["A1", "B1"], "EVEN")
+        assert len(clauses_even) == 5  # 4 for XOR gate + 1 for [-output]
+        # Check against DPLLSolver
+        from src.solver.dpll import DPLLSolver
+        solver = DPLLSolver()
+        total_vars = vm.primary_vars + vm.stats()["aux_vars"]
+        # (True, True) -> EVEN (SAT)
+        assert solver.solve(clauses_even + [[1], [2]], total_vars).status == "SAT"
+        # (True, False) -> ODD (UNSAT for EVEN)
+        assert solver.solve(clauses_even + [[1], [-2]], total_vars).status == "UNSAT"
+
+    def test_parity_clue_dispatch_and_validation(self) -> None:
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        # Dispatch via encode_clue
+        clue = {"type": "PARITY", "params": {"region_type": "ROW", "region_value": 1, "parity": "EVEN"}}
+        clauses = encoder.encode_clue(clue, ["A1", "B1", "C1"])
+        assert len(clauses) > 0
+
+        # Reject invalid parity
+        with pytest.raises(ValueError, match="PARITY requires parity='EVEN' or 'ODD'"):
+            encoder.encode_clue({"type": "PARITY", "params": {"region_type": "ROW", "region_value": 1, "parity": "even"}}, ["A1"])
+        with pytest.raises(ValueError, match="does not use count/k"):
+            encoder.encode_clue({"type": "PARITY", "params": {"region_type": "ROW", "region_value": 1, "parity": "EVEN", "count": 1}}, ["A1"])
+
+    def test_parity_region_size_limits(self) -> None:
+        vm = VarManager(5)
+        encoder = CNFEncoder(vm)
+        coords_8 = [f"A{i}" for i in range(1, 6)] + [f"B{i}" for i in range(1, 4)]
+        clauses = encoder.encode_parity(coords_8, "ODD")
+        assert len(clauses) > 0
+        coords_9 = coords_8 + ["B4"]
+        with pytest.raises(ValueError, match="maximum is 8"):
+            encoder.encode_parity(coords_9, "EVEN")
+        with pytest.raises(ValueError, match="duplicate"):
+            encoder.encode_parity(["A1", "A1"], "EVEN")
+
 
     @pytest.fixture
     def encoder(self) -> CNFEncoder:
@@ -292,6 +476,110 @@ class TestDirectSemanticEvaluator:
         with pytest.raises(KeyError):
             evaluator.evaluate({"type": "SAME", "params": {"targets": ["A1", "B1"]}}, [], {"A1": True})
 
+    def test_parity_evaluation(self, evaluator: DirectSemanticEvaluator) -> None:
+        # Empty region
+        clue_empty_even = {"type": "PARITY", "params": {"region_type": "EXPLICIT", "region_value": [], "parity": "EVEN"}}
+        clue_empty_odd = {"type": "PARITY", "params": {"region_type": "EXPLICIT", "region_value": [], "parity": "ODD"}}
+        assert evaluator.evaluate(clue_empty_even, [], {}) is True
+        assert evaluator.evaluate(clue_empty_odd, [], {}) is False
+
+        # Single cell
+        clue_single_even = {"type": "PARITY", "params": {"region_type": "EXPLICIT", "region_value": ["A1"], "parity": "EVEN"}}
+        assert evaluator.evaluate(clue_single_even, ["A1"], {"A1": False}) is True
+        assert evaluator.evaluate(clue_single_even, ["A1"], {"A1": True}) is False
+
+        # Multiple cells
+        clue_multi = {"type": "PARITY", "params": {"region_type": "EXPLICIT", "region_value": ["A1", "B1", "C1"], "parity": "EVEN"}}
+        assign_2_crim = {"A1": True, "B1": False, "C1": True}
+        assign_1_crim = {"A1": True, "B1": False, "C1": False}
+        assert evaluator.evaluate(clue_multi, ["A1", "B1", "C1"], assign_2_crim) is True
+        assert evaluator.evaluate(clue_multi, ["A1", "B1", "C1"], assign_1_crim) is False
+
+        # Missing key
+        with pytest.raises(KeyError):
+            evaluator.evaluate(clue_multi, ["A1", "B1", "C1"], {"A1": True})
+
+        # Over 8 cells rejected
+        coords_9 = [f"A{i}" for i in range(1, 10)]
+        clue_9 = {"type": "PARITY", "params": {"region_type": "EXPLICIT", "region_value": coords_9, "parity": "EVEN"}}
+        with pytest.raises(ValueError, match="maximum is 8"):
+            evaluator.evaluate(clue_9, coords_9, {c: True for c in coords_9})
+
+    def test_compare_count_evaluation(self, evaluator: DirectSemanticEvaluator) -> None:
+        # Empty vs Empty
+        clue_eq = {"type": "COMPARE_COUNT", "params": {
+            "region_1": {"region_type": "EXPLICIT", "region_value": []},
+            "op": "=",
+            "region_2": {"region_type": "EXPLICIT", "region_value": []}
+        }}
+        assert evaluator.evaluate(clue_eq, [], {}) is True
+        clue_lt = {"type": "COMPARE_COUNT", "params": {
+            "region_1": {"region_type": "EXPLICIT", "region_value": []},
+            "op": "<",
+            "region_2": {"region_type": "EXPLICIT", "region_value": []}
+        }}
+        assert evaluator.evaluate(clue_lt, [], {}) is False
+
+        # Overlapping regions
+        clue_overlap = {"type": "COMPARE_COUNT", "params": {
+            "region_1": {"region_type": "EXPLICIT", "region_value": ["A1", "B1"]},
+            "op": ">",
+            "region_2": {"region_type": "EXPLICIT", "region_value": ["B1", "C1"]}
+        }}
+        # A1=T, B1=T, C1=F -> Left: A1,B1 (2), Right: B1,C1 (1) -> 2 > 1 is True
+        assign_gt = {"A1": True, "B1": True, "C1": False}
+        assert evaluator.evaluate(clue_overlap, [], assign_gt) is True
+        # A1=F, B1=T, C1=T -> Left: 1, Right: 2 -> 1 > 2 is False
+        assign_lt = {"A1": False, "B1": True, "C1": True}
+        assert evaluator.evaluate(clue_overlap, [], assign_lt) is False
+
+        # Missing key
+        with pytest.raises(KeyError):
+            evaluator.evaluate(clue_overlap, [], {"A1": True, "B1": True})
+
+        # Over 8 cells rejected
+        coords_9 = [f"A{i}" for i in range(1, 10)]
+        clue_bad_size = {"type": "COMPARE_COUNT", "params": {
+            "region_1": {"region_type": "EXPLICIT", "region_value": coords_9},
+            "op": "<",
+            "region_2": {"region_type": "EXPLICIT", "region_value": []}
+        }}
+        with pytest.raises(ValueError, match="maximum is 8"):
+            evaluator.evaluate(clue_bad_size, [], {c: True for c in coords_9})
+
+    def test_parity_and_compare_count_with_grid_regions(self, evaluator: DirectSemanticEvaluator) -> None:
+        """Kiểm tra DirectSemanticEvaluator trên các loại vùng ROW, COL, NEIGHBORS trên bàn 3x3 hoàn chỉnh."""
+        # Gán đầy đủ bàn 3x3
+        assign_3x3 = {f"{c}{r}": False for c in "ABC" for r in range(1, 4)}
+        assign_3x3["A1"] = True
+        assign_3x3["B1"] = True  # Hàng 1 có 2 Criminal -> EVEN=True, ODD=False
+
+        # 1. PARITY trên ROW 1
+        clue_row_even = {"type": "PARITY", "params": {"region_type": "ROW", "region_value": 1, "parity": "EVEN"}}
+        clue_row_odd = {"type": "PARITY", "params": {"region_type": "ROW", "region_value": 1, "parity": "ODD"}}
+        assert evaluator.evaluate(clue_row_even, [], assign_3x3) is True
+        assert evaluator.evaluate(clue_row_odd, [], assign_3x3) is False
+
+        # 2. PARITY trên COL A (chỉ A1=True -> ODD=True)
+        clue_col_odd = {"type": "PARITY", "params": {"region_type": "COL", "region_value": "A", "parity": "ODD"}}
+        assert evaluator.evaluate(clue_col_odd, [], assign_3x3) is True
+
+        # 3. PARITY trên NEIGHBORS B2 (gồm A1..C3 trừ B2: A1, B1 đều True -> 2 criminals -> EVEN=True)
+        clue_neighbors_even = {"type": "PARITY", "params": {"region_type": "NEIGHBORS", "region_value": "B2", "parity": "EVEN"}}
+        assert evaluator.evaluate(clue_neighbors_even, [], assign_3x3) is True
+
+        # 4. COMPARE_COUNT giữa ROW 1 và ROW 2 (ROW 1 có 2, ROW 2 có 0 -> ROW 1 > ROW 2)
+        clue_cmp_row = {
+            "type": "COMPARE_COUNT",
+            "params": {
+                "region_1": {"region_type": "ROW", "region_value": 1},
+                "op": ">",
+                "region_2": {"region_type": "ROW", "region_value": 2},
+            }
+        }
+        assert evaluator.evaluate(clue_cmp_row, [], assign_3x3) is True
+
+
 
 class TestCrossValidationExhaustive:
     """Kiểm chứng chéo vét cạn bảng chân trị giữa CNFEncoder và DirectSemanticEvaluator.
@@ -368,3 +656,146 @@ class TestCrossValidationExhaustive:
                 clue_eq = {"type": "EXACTLY", "params": {"count": k}}
                 cnf_eq = encoder.encode_clue(clue_eq, region)
                 assert eval_cnf(cnf_eq, assign, vm) == evaluator.evaluate(clue_eq, region, assign)
+
+
+class TestResolveRegion:
+    """Kiểm thử bộ phân giải tọa độ vùng tự lập (src/logic/coords.py)."""
+
+    def test_resolve_row(self) -> None:
+        from src.logic.coords import resolve_region
+        assert resolve_region(3, {"region_type": "ROW", "region_value": 1}) == ["A1", "B1", "C1"]
+        assert resolve_region(3, {"region_type": "ROW", "region_value": 3}) == ["A3", "B3", "C3"]
+        with pytest.raises(ValueError, match="Invalid row"):
+            resolve_region(3, {"region_type": "ROW", "region_value": 0})
+        with pytest.raises(ValueError, match="Invalid row"):
+            resolve_region(3, {"region_type": "ROW", "region_value": 4})
+
+    def test_resolve_col(self) -> None:
+        from src.logic.coords import resolve_region
+        assert resolve_region(3, {"region_type": "COL", "region_value": "B"}) == ["B1", "B2", "B3"]
+        with pytest.raises(ValueError, match="Invalid column"):
+            resolve_region(3, {"region_type": "COL", "region_value": "D"})
+        with pytest.raises(ValueError, match="Invalid column"):
+            resolve_region(3, {"region_type": "COL", "region_value": 1})
+
+    def test_resolve_neighbors(self) -> None:
+        from src.logic.coords import resolve_region
+        # Center cell has 8 neighbors on 3x3
+        center = resolve_region(3, {"region_type": "NEIGHBORS", "region_value": "B2"})
+        assert len(center) == 8
+        assert "B2" not in center
+        # Corner cell has 3 neighbors
+        corner = resolve_region(3, {"region_type": "NEIGHBORS", "region_value": "A1"})
+        assert set(corner) == {"B1", "A2", "B2"}
+        # Edge cell has 5 neighbors
+        edge = resolve_region(3, {"region_type": "NEIGHBORS", "region_value": "B1"})
+        assert set(edge) == {"A1", "C1", "A2", "B2", "C2"}
+
+    def test_resolve_explicit(self) -> None:
+        from src.logic.coords import resolve_region
+        assert resolve_region(3, {"region_type": "EXPLICIT", "region_value": ["A1", "C3"]}) == ["A1", "C3"]
+        assert resolve_region(3, {"region_type": "EXPLICIT", "region_value": []}, allow_empty=True) == []
+        with pytest.raises(ValueError, match="must not be empty"):
+            resolve_region(3, {"region_type": "EXPLICIT", "region_value": []}, allow_empty=False)
+        with pytest.raises(ValueError, match="duplicate"):
+            resolve_region(3, {"region_type": "EXPLICIT", "region_value": ["A1", "A1"]})
+        with pytest.raises(ValueError, match="Invalid coordinate"):
+            resolve_region(3, {"region_type": "EXPLICIT", "region_value": ["Z9"]})
+
+    def test_enforce_max_cells(self) -> None:
+        from src.logic.coords import resolve_region
+        coords_8 = [f"A{i}" for i in range(1, 6)] + [f"B{i}" for i in range(1, 4)]
+        assert len(coords_8) == 8
+        assert len(resolve_region(5, {"region_type": "EXPLICIT", "region_value": coords_8}, max_cells=8)) == 8
+        coords_9 = coords_8 + ["B4"]
+        with pytest.raises(ValueError, match="maximum is 8"):
+            resolve_region(5, {"region_type": "EXPLICIT", "region_value": coords_9}, max_cells=8)
+        with pytest.raises(ValueError, match="Board size must be >= 1"):
+            resolve_region(0, {"region_type": "EXPLICIT", "region_value": []})
+
+
+class TestCrossValidationExtensions:
+    """Kiểm chứng chéo vét cạn bảng chân trị giữa CNF Encoder (qua DPLL) và DirectSemanticEvaluator."""
+
+    @pytest.mark.parametrize("parity", ["EVEN", "ODD"])
+    @pytest.mark.parametrize("m", list(range(1, 9)))
+    def test_parity_exhaustive_truth_table(self, parity: str, m: int) -> None:
+        from src.solver.dpll import DPLLSolver
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        evaluator = DirectSemanticEvaluator()
+        solver = DPLLSolver()
+
+        all_coords = [vm.get_coord(i) for i in range(1, 10)]
+        region = all_coords[:m]
+        clue = {"type": "PARITY", "params": {"region_type": "EXPLICIT", "region_value": region, "parity": parity}}
+        clauses = encoder.encode_clue(clue, region)
+        total_vars = vm.primary_vars + vm.stats()["aux_vars"]
+
+        for bits in itertools.product([False, True], repeat=m):
+            assign = dict(zip(region, bits))
+            expected = evaluator.evaluate(clue, region, assign)
+            assumptions = [[vm.get_var(c) if assign[c] else -vm.get_var(c)] for c in region]
+            result = solver.solve(clauses + assumptions, total_vars)
+            assert (result.status == "SAT") == expected, f"Mismatch on {assign} for {parity}"
+
+    @pytest.mark.parametrize("op", ["<", ">", "="])
+    def test_compare_count_exhaustive_overlapping(self, op: str) -> None:
+        from src.solver.dpll import DPLLSolver
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        evaluator = DirectSemanticEvaluator()
+        solver = DPLLSolver()
+
+        # Overlapping: B1 is in both regions
+        left = ["A1", "B1"]
+        right = ["B1", "C1"]
+        clue = {
+            "type": "COMPARE_COUNT",
+            "params": {
+                "region_1": {"region_type": "EXPLICIT", "region_value": left},
+                "op": op,
+                "region_2": {"region_type": "EXPLICIT", "region_value": right},
+            }
+        }
+        clauses = encoder.encode_clue(clue, [])
+        total_vars = vm.primary_vars + vm.stats()["aux_vars"]
+        all_cells = ["A1", "B1", "C1"]
+
+        for bits in itertools.product([False, True], repeat=len(all_cells)):
+            assign = dict(zip(all_cells, bits))
+            expected = evaluator.evaluate(clue, [], assign)
+            assumptions = [[vm.get_var(c) if assign[c] else -vm.get_var(c)] for c in all_cells]
+            result = solver.solve(clauses + assumptions, total_vars)
+            assert (result.status == "SAT") == expected, f"Mismatch on {assign} for op '{op}'"
+
+    @pytest.mark.parametrize("op", ["<", ">", "="])
+    def test_compare_count_exhaustive_disjoint(self, op: str) -> None:
+        from src.solver.dpll import DPLLSolver
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        evaluator = DirectSemanticEvaluator()
+        solver = DPLLSolver()
+
+        left = ["A1", "A2"]
+        right = ["B1", "B2"]
+        clue = {
+            "type": "COMPARE_COUNT",
+            "params": {
+                "region_1": {"region_type": "EXPLICIT", "region_value": left},
+                "op": op,
+                "region_2": {"region_type": "EXPLICIT", "region_value": right},
+            }
+        }
+        clauses = encoder.encode_clue(clue, [])
+        total_vars = vm.primary_vars + vm.stats()["aux_vars"]
+        all_cells = ["A1", "A2", "B1", "B2"]
+
+        for bits in itertools.product([False, True], repeat=len(all_cells)):
+            assign = dict(zip(all_cells, bits))
+            expected = evaluator.evaluate(clue, [], assign)
+            assumptions = [[vm.get_var(c) if assign[c] else -vm.get_var(c)] for c in all_cells]
+            result = solver.solve(clauses + assumptions, total_vars)
+            assert (result.status == "SAT") == expected, f"Mismatch on {assign} for op '{op}'"
+
+
