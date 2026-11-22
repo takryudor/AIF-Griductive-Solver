@@ -6,13 +6,16 @@ from pathlib import Path
 
 import pytest
 
+from src.agent import LogicAgent
+from src.engine import Board, GameEngine
 from src.experiments.benchmark import ROOT, discover_puzzles, execute_trial, main, run_trial
 from src.experiments.reporting import summarize, write_report
-from src.experiments.runners import BenchmarkContext, TrialResult
+from src.experiments.runners import BenchmarkContext, TrialResult, _PublicEngineProxy
 from src.solver import DPLLMetrics, SolveResult
 
 DATA = ROOT / "data/puzzles"
 CORE_PATHS = sorted(p for size in (3, 4, 5) for p in (DATA / f"{size}x{size}").glob("*.json"))
+EXTENSION_PATHS = sorted((DATA / "extensions").glob("*.json"))
 
 
 @pytest.mark.parametrize("path", CORE_PATHS, ids=lambda p: p.stem)
@@ -248,3 +251,192 @@ def test_headless_chart_exports_are_valid_pngs(tmp_path: Path, monkeypatch, has_
 def test_invalid_timeout_is_rejected(timeout: float) -> None:
     with pytest.raises(ValueError, match="timeout"):
         run_trial(DATA / "3x3/puzzle_3x3_01.json", DATA, 1, "reference-core", timeout)
+
+
+@pytest.mark.parametrize("path", CORE_PATHS, ids=lambda p: p.stem)
+def test_logic_agent_runner_solves_core_puzzles(path: Path) -> None:
+    row = execute_trial(path, DATA, 1, "logic-agent")
+    assert row.status == "SOLVED", row.error
+    assert row.runner == "logic-agent" and row.metrics_complete
+    assert row.primary_vars == row.size ** 2 and row.aux_vars == 0
+    assert row.final_revealed == row.size ** 2
+    assert row.deduction_steps == row.final_revealed - row.initial_revealed
+    assert row.sat_calls == row.sat_calls_completed > 0
+    assert row.clauses_peak >= row.clauses_final >= row.clauses_initial
+    assert row.runtime_ms >= row.solver_runtime_ms >= 0
+
+
+@pytest.mark.parametrize("path", EXTENSION_PATHS, ids=lambda p: p.stem)
+def test_logic_agent_runner_solves_extension_puzzles_with_aux_vars(path: Path) -> None:
+    row = execute_trial(path, DATA, 1, "logic-agent")
+    assert row.status == "SOLVED", row.error
+    assert row.runner == "logic-agent" and row.metrics_complete
+    assert row.primary_vars == row.size ** 2
+    assert row.aux_vars is not None and row.aux_vars > 0
+    assert row.final_revealed == row.size ** 2
+    assert row.deduction_steps == row.final_revealed - row.initial_revealed
+    assert row.sat_calls == row.sat_calls_completed > 0
+
+
+@pytest.mark.parametrize("filename, expected, min_calls", [
+    ("puzzle_edge_ambiguous.json", "AMBIGUOUS", 1),
+    ("puzzle_edge_inconsistent.json", "INCONSISTENT", 1),
+])
+def test_logic_agent_runner_handles_edge_cases(filename: str, expected: str, min_calls: int) -> None:
+    row = execute_trial(DATA / "edge_cases" / filename, DATA, 1, "logic-agent")
+    assert row.status == expected, row.error
+    assert row.deduction_steps == 0
+    assert row.final_revealed == row.initial_revealed
+    assert row.sat_calls == row.sat_calls_completed >= min_calls
+    assert row.metrics_complete
+
+
+def test_logic_agent_runner_checks_last_revealed_clue_and_keeps_full_kb_counts(tmp_path: Path) -> None:
+    path = _almost_finished(tmp_path / "last.json", inconsistent_last=True)
+    row = execute_trial(path, tmp_path, 1, "logic-agent")
+    assert row.status == "INCONSISTENT", row.error
+    assert row.deduction_steps == 1 and row.final_revealed == 9
+    assert row.clauses_initial == 16 and row.clauses_final == row.clauses_peak == 18
+    assert row.sat_calls == row.sat_calls_completed > 0
+
+
+@pytest.mark.parametrize("relative_path", [
+    "3x3/puzzle_3x3_01.json",
+    "extensions/puzzle_ext_mixed_4x4_01.json",
+])
+def test_logic_agent_zero_knowledge_and_trace_matches_counters(relative_path: str) -> None:
+    path = DATA / relative_path
+    document = json.loads(path.read_text(encoding="utf-8-sig"))
+    row = TrialResult(
+        relative_path, Path(relative_path).parent.as_posix(), 1, "logic-agent",
+        puzzle_id=document["puzzle_id"], size=document["size"],
+    )
+    context = BenchmarkContext(path, row)
+    context.document = document
+
+    engine = GameEngine(Board(document))
+    proxy = _PublicEngineProxy(engine)
+    with pytest.raises(AttributeError):
+        _ = proxy._board  # type: ignore[attr-defined]
+    with pytest.raises(AttributeError):
+        _ = proxy._cells  # type: ignore[attr-defined]
+
+    agent = LogicAgent(proxy, solver=context.solver)
+    initially_hidden = len(engine.get_unrevealed_coords())
+    for _ in range(initially_hidden):
+        step = agent.step()
+        assert step["status"] == "PROVED"
+
+    assert len(agent.trace.steps) == initially_hidden
+    trace_queries = [query for step in agent.trace.steps for query in step["queries"]]
+    assert row.sat_calls == row.sat_calls_completed == len(trace_queries)
+    assert row.decisions == sum(query["metrics"]["decisions"] for query in trace_queries)
+    assert row.propagations == sum(query["metrics"]["propagations"] for query in trace_queries)
+    assert row.backtracks == sum(query["metrics"]["backtracks"] for query in trace_queries)
+
+    final_step = agent.step()
+    assert final_step["status"] == "SOLVED"
+    assert row.sat_calls == row.sat_calls_completed == len(trace_queries) + 1
+
+
+def test_logic_agent_module_spec_and_cli_report(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / ".matplotlib"))
+    from matplotlib.image import imread
+
+    core_row = execute_trial(DATA / "3x3/puzzle_3x3_01.json", DATA, 1, "src.experiments.runners:logic_agent")
+    assert core_row.status == "SOLVED" and core_row.runner == "src.experiments.runners:logic_agent"
+
+    dataset, output = tmp_path / "puzzles", tmp_path / "report"
+    (dataset / "core").mkdir(parents=True)
+    (dataset / "extensions").mkdir(parents=True)
+    (dataset / "core" / "puzzle_3x3_01.json").write_text(
+        (DATA / "3x3/puzzle_3x3_01.json").read_text(encoding="utf-8"), encoding="utf-8",
+    )
+    (dataset / "extensions" / "puzzle_ext_parity_3x3_01.json").write_text(
+        (DATA / "extensions/puzzle_ext_parity_3x3_01.json").read_text(encoding="utf-8"), encoding="utf-8",
+    )
+
+    assert main(["--dataset", str(dataset), "--output", str(output), "--runner", "logic-agent", "--repeats", "1"]) == 0
+    with (output / "benchmark_results.csv").open(newline="", encoding="utf-8") as handle:
+        records = list(csv.DictReader(handle))
+    assert len(records) == 2 and all(record["status"] == "SOLVED" for record in records)
+    assert int(records[1]["aux_vars"]) > 0
+
+    markdown = (output / "benchmark_results.md").read_text(encoding="utf-8")
+    assert "Reference-core results measure the experiment harness" not in markdown
+    assert "Logic-agent results measure TV3's real LogicAgent" in markdown
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "COMPLETE" and manifest["runner"] == "logic-agent"
+    for name in ("runtime_by_size.png", "propagations_vs_backtracks.png"):
+        image = imread(output / "img" / name)
+        assert image.ndim == 3 and image.shape[2] in (3, 4)
+
+
+def test_reporting_csv_roundtrip_core_ext_plots_and_runner_comparison(tmp_path: Path, monkeypatch) -> None:
+    from src.experiments.reporting import load_trials_csv, main as reporting_main, plot_comparison, plot_results
+
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / ".matplotlib"))
+    from matplotlib.image import imread
+
+    rows_ref = [
+        TrialResult(
+            "3x3/p1.json", "3x3", 1, "reference-core", puzzle_id="p1", size=3, status="SOLVED",
+            sat_calls=20, sat_calls_completed=20, decisions=0, propagations=120, backtracks=0,
+            solver_runtime_ms=1.0, runtime_ms=2.0, metrics_complete=True,
+        ),
+        TrialResult(
+            "3x3/p1.json", "3x3", 2, "reference-core", puzzle_id="p1", size=3, status="SOLVED",
+            sat_calls=20, sat_calls_completed=20, decisions=0, propagations=120, backtracks=0,
+            solver_runtime_ms=1.1, runtime_ms=2.2, metrics_complete=True,
+        ),
+        TrialResult(
+            "extensions/ext1.json", "extensions", 1, "reference-core", puzzle_id="ext1", size=3, status="UNSUPPORTED",
+            metrics_complete=False, error="unsupported",
+        ),
+    ]
+    rows_agent = [
+        TrialResult(
+            "3x3/p1.json", "3x3", 1, "logic-agent", puzzle_id="p1", size=3, status="SOLVED",
+            sat_calls=80, sat_calls_completed=80, decisions=6, propagations=400, backtracks=0,
+            solver_runtime_ms=3.2, runtime_ms=5.4, metrics_complete=True,
+        ),
+        TrialResult(
+            "5x5/p3.json", "5x5", 1, "logic-agent", puzzle_id="p3", size=5, status="SOLVED",
+            sat_calls=700, sat_calls_completed=700, decisions=180, propagations=9000, backtracks=42,
+            solver_runtime_ms=140.0, runtime_ms=195.0, metrics_complete=True,
+        ),
+        TrialResult(
+            "extensions/ext1.json", "extensions", 1, "logic-agent", puzzle_id="ext1", size=3, status="SOLVED",
+            sat_calls=109, sat_calls_completed=109, decisions=0, propagations=880, backtracks=0,
+            solver_runtime_ms=4.0, runtime_ms=7.5, metrics_complete=True,
+        ),
+    ]
+
+    ref_dir = tmp_path / "ref"
+    agent_dir = tmp_path / "agent"
+    write_report(rows_ref, ref_dir, plots=False)
+    write_report(rows_agent, agent_dir, plots=False)
+
+    loaded_ref = load_trials_csv(ref_dir / "benchmark_results.csv")
+    loaded_agent = load_trials_csv(agent_dir / "benchmark_results.csv")
+    assert loaded_ref == rows_ref
+    assert loaded_agent == rows_agent
+
+    plot_results(loaded_agent, agent_dir / "img")
+    for name in ("runtime_by_size.png", "propagations_vs_backtracks.png"):
+        image = imread(agent_dir / "img" / name)
+        assert image.ndim == 3 and image.shape[2] in (3, 4)
+        assert image.shape[1] >= 1000 and image.shape[0] >= 600
+
+    compare_png = tmp_path / "compare.png"
+    plot_comparison(loaded_ref + loaded_agent, compare_png)
+    image = imread(compare_png)
+    assert image.ndim == 3 and image.shape[2] in (3, 4)
+    assert image.shape[1] >= 1000 and image.shape[0] >= 600
+
+    cli_compare = tmp_path / "compare_cli.png"
+    assert reporting_main([
+        "--compare", str(ref_dir / "benchmark_results.csv"), str(agent_dir / "benchmark_results.csv"),
+        "--output", str(cli_compare),
+    ]) == 0
+    assert cli_compare.exists()

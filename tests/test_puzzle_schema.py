@@ -10,6 +10,7 @@ Mục tiêu kiểm thử:
 
 from __future__ import annotations
 
+import itertools
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -17,8 +18,9 @@ from typing import Any
 
 import pytest
 
+from src.agent import LogicAgent
 from src.engine import Board, GameEngine
-from src.logic import CNFEncoder, VarManager
+from src.logic import CNFEncoder, DirectSemanticEvaluator, VarManager
 from src.solver import DPLLSolver
 
 # Đường dẫn thư mục gốc chứa các file câu đố
@@ -672,4 +674,311 @@ def test_comparison_overlap_uses_shared_assignment(op: str) -> None:
     assert predicate(0b010) == (op == "=")  # Only shared B1 is Criminal: 1 vs 1.
     assert predicate(0b011) == (op == ">")  # A1 and B1: 2 vs 1.
     assert predicate((1 << 1) | (1 << 4)) == (op == "<")  # B1 and B2: 1 vs 2.
+
+
+def _full_grid_assignment(size: int, criminals: set[str] | list[str]) -> dict[str, bool]:
+    criminal_set = set(criminals)
+    return {
+        f"{chr(65 + col)}{row}": f"{chr(65 + col)}{row}" in criminal_set
+        for row in range(1, size + 1)
+        for col in range(size)
+    }
+
+
+def _bit_model(size: int, assignment: dict[str, bool]) -> int:
+    coords = [f"{chr(65 + col)}{row}" for row in range(1, size + 1) for col in range(size)]
+    return sum(1 << i for i, coord in enumerate(coords) if assignment[coord])
+
+
+def _assert_three_way_clue_match(
+    size: int,
+    clue: dict[str, Any],
+    region_cells: list[str],
+    assignments: list[dict[str, bool]],
+) -> None:
+    """Cross-validate CNFEncoder + DPLLSolver, DirectSemanticEvaluator, and _reference_predicate."""
+    vm = VarManager(size)
+    encoder = CNFEncoder(vm)
+    evaluator = DirectSemanticEvaluator()
+    solver = DPLLSolver()
+    clauses = encoder.encode_clue(clue, region_cells)
+    total_vars = vm.primary_vars + vm.stats()["aux_vars"]
+    oracle = _reference_predicate(size, clue)
+    all_coords = [f"{chr(65 + col)}{row}" for row in range(1, size + 1) for col in range(size)]
+
+    for assign in assignments:
+        expected = oracle(_bit_model(size, assign))
+        evaluated = evaluator.evaluate(clue, region_cells, assign)
+        assumptions = [[vm.get_var(coord) if assign[coord] else -vm.get_var(coord)] for coord in all_coords]
+        sat = solver.solve(clauses + assumptions, total_vars).status == "SAT"
+        assert evaluated is expected, f"Evaluator mismatch on {clue} for {assign}"
+        assert sat is expected, f"CNF/DPLL mismatch on {clue} for {assign}"
+
+
+@pytest.mark.parametrize("parity", ["EVEN", "ODD"])
+@pytest.mark.parametrize("m", [0, 1, 2, 3, 4, 8])
+def test_b2_parity_three_way_exhaustive_truth_table(parity: str, m: int) -> None:
+    all_coords = [f"{chr(65 + col)}{row}" for row in range(1, 4) for col in range(3)]
+    region = all_coords[:m]
+    clue = {"type": "PARITY", "params": {**_explicit(region), "parity": parity}}
+    assignments = [
+        _full_grid_assignment(3, [coord for coord, flag in zip(region, bits) if flag])
+        for bits in itertools.product([False, True], repeat=m)
+    ]
+    _assert_three_way_clue_match(3, clue, [], assignments)
+
+
+@pytest.mark.parametrize("parity", ["EVEN", "ODD"])
+@pytest.mark.parametrize("region", [
+    {"region_type": "ROW", "region_value": 1},
+    {"region_type": "COL", "region_value": "B"},
+    {"region_type": "NEIGHBORS", "region_value": "A1"},
+    {"region_type": "NEIGHBORS", "region_value": "B2"},
+    {"region_type": "EXPLICIT", "region_value": ["A1", "B2", "C3"]},
+])
+def test_b2_parity_three_way_all_region_types(parity: str, region: dict[str, Any]) -> None:
+    clue = {"type": "PARITY", "params": {**region, "parity": parity}}
+    samples = [
+        _full_grid_assignment(3, []),
+        _full_grid_assignment(3, ["A1"]),
+        _full_grid_assignment(3, ["A1", "B1"]),
+        _full_grid_assignment(3, ["A1", "B1", "C1"]),
+        _full_grid_assignment(3, ["A1", "B2", "C3"]),
+        _full_grid_assignment(3, ["B1", "A2", "B2", "C2", "B3"]),
+    ]
+    _assert_three_way_clue_match(3, clue, [], samples)
+
+
+@pytest.mark.parametrize("op", ["<", ">", "="])
+@pytest.mark.parametrize("reg1, reg2, varied_cells", [
+    (_explicit([]), _explicit([]), []),
+    (_explicit([]), _explicit(["A1"]), ["A1"]),
+    (_explicit(["A1"]), _explicit([]), ["A1"]),
+    (_explicit(["A1", "B1"]), _explicit(["B1", "A1"]), ["A1", "B1"]),
+    ({"region_type": "ROW", "region_value": 1}, {"region_type": "COL", "region_value": "B"},
+     ["A1", "B1", "C1", "B2", "B3"]),
+    (_explicit(["A1", "A2"]), _explicit(["B1", "B2"]), ["A1", "A2", "B1", "B2"]),
+    (_explicit(["A1", "B1", "C1"]), _explicit(["A2", "B2"]), ["A1", "B1", "C1", "A2", "B2"]),
+    ({"region_type": "NEIGHBORS", "region_value": "A1"}, {"region_type": "ROW", "region_value": 1},
+     ["A1", "B1", "C1", "A2", "B2"]),
+])
+def test_b2_compare_count_three_way_exhaustive_boundaries(
+    op: str, reg1: dict[str, Any], reg2: dict[str, Any], varied_cells: list[str],
+) -> None:
+    clue = {"type": "COMPARE_COUNT", "params": {"region_1": reg1, "op": op, "region_2": reg2}}
+    assignments = [
+        _full_grid_assignment(3, [coord for coord, flag in zip(varied_cells, bits) if flag])
+        for bits in itertools.product([False, True], repeat=len(varied_cells))
+    ]
+    _assert_three_way_clue_match(3, clue, [], assignments)
+
+
+@pytest.mark.parametrize("op", ["<", ">", "="])
+def test_b2_compare_count_8_vs_8_disjoint_16_cells_three_way(op: str) -> None:
+    coords = [f"{chr(65 + col)}{row}" for row in range(1, 5) for col in range(4)]
+    left, right = coords[:8], coords[8:]
+    clue = {"type": "COMPARE_COUNT", "params": {
+        "region_1": _explicit(left), "op": op, "region_2": _explicit(right),
+    }}
+    assignments = [
+        _full_grid_assignment(4, left[:lc] + right[:rc])
+        for lc, rc in [(0, 0), (0, 8), (8, 0), (4, 4), (3, 5), (5, 3), (8, 8)]
+    ]
+    _assert_three_way_clue_match(4, clue, [], assignments)
+
+
+def test_b2_invalid_extension_sizes_and_params_rejected_by_encoder_and_evaluator() -> None:
+    coords_4x4 = [f"{chr(65 + col)}{row}" for row in range(1, 5) for col in range(4)]
+    assign_4x4 = _full_grid_assignment(4, [])
+    invalid_clues: list[dict[str, Any]] = [
+        {"type": "PARITY", "params": {**_explicit(coords_4x4[:9]), "parity": "EVEN"}},
+        {"type": "PARITY", "params": {**_explicit(["A1"]), "parity": "even"}},
+        {"type": "PARITY", "params": {**_explicit(["A1"]), "parity": True}},
+        {"type": "PARITY", "params": {**_explicit(["A1"]), "parity": "EVEN", "count": 1}},
+        {"type": "PARITY", "params": {**_explicit(["A1"]), "parity": "ODD", "k": 1}},
+        {"type": "PARITY", "params": {**_explicit(["A1", "A1"]), "parity": "EVEN"}},
+        {"type": "COMPARE_COUNT", "params": {
+            "region_1": _explicit(coords_4x4[:9]), "op": "=", "region_2": _explicit([]),
+        }},
+        {"type": "COMPARE_COUNT", "params": {
+            "region_1": _explicit(coords_4x4[:9]), "op": "<", "region_2": _explicit(coords_4x4[8:]),
+        }},
+        {"type": "COMPARE_COUNT", "params": {
+            "region_1": _explicit([]), "op": "=", "region_2": _explicit(coords_4x4[:9]),
+        }},
+        {"type": "COMPARE_COUNT", "params": {
+            "region_1": _explicit(coords_4x4[:8]), "op": ">", "region_2": _explicit(coords_4x4[7:]),
+        }},
+        {"type": "COMPARE_COUNT", "params": {
+            "region_1": _explicit(["A1", "A1"]), "op": "=", "region_2": _explicit(["B1"]),
+        }},
+        {"type": "COMPARE_COUNT", "params": {
+            "region_1": _explicit([]), "op": "==", "region_2": _explicit([]),
+        }},
+        {"type": "COMPARE_COUNT", "params": {
+            "region_1": _explicit([]), "op": "<=", "region_2": _explicit([]),
+        }},
+        {"type": "COMPARE_COUNT", "params": {
+            "region_1": _explicit([]), "op": ">=", "region_2": _explicit([]),
+        }},
+        {"type": "COMPARE_COUNT", "params": {
+            "region_1": _explicit([]), "op": "!=", "region_2": _explicit([]),
+        }},
+        {"type": "COMPARE_COUNT", "params": {
+            "left": _explicit([]), "op": "=", "right": _explicit([]),
+        }},
+        {"type": "COMPARE_COUNT", "params": {
+            "region1": _explicit([]), "operator": "=", "region_2": _explicit([]),
+        }},
+    ]
+    evaluator = DirectSemanticEvaluator()
+    for clue in invalid_clues:
+        vm = VarManager(4)
+        encoder = CNFEncoder(vm)
+        with pytest.raises(ValueError):
+            encoder.encode_clue(clue, [])
+        with pytest.raises(ValueError):
+            evaluator.evaluate(clue, [], assign_4x4)
+
+
+def test_b2_core_clues_semantics_and_empty_region_limits_unchanged() -> None:
+    binary_assignments = [
+        _full_grid_assignment(3, [c for c, flag in zip(["A1", "B1"], bits) if flag])
+        for bits in itertools.product([False, True], repeat=2)
+    ]
+    for status in ("CRIMINAL", "INNOCENT"):
+        _assert_three_way_clue_match(
+            3, {"type": "FACT", "params": {"target": "A1", "status": status}}, [], binary_assignments,
+        )
+    for kind in ("SAME", "DIFFERENT"):
+        _assert_three_way_clue_match(
+            3, {"type": "SAME" if kind == "SAME" else "DIFFERENT", "params": {"targets": ["A1", "B1"]}},
+            [], binary_assignments,
+        )
+
+    row1 = ["A1", "B1", "C1"]
+    row_assignments = [
+        _full_grid_assignment(3, [c for c, flag in zip(row1, bits) if flag])
+        for bits in itertools.product([False, True], repeat=3)
+    ]
+    for kind in ("EXACTLY", "AT_LEAST", "AT_MOST"):
+        for k in range(4):
+            clue = {"type": kind, "params": {"count": k, "region_type": "ROW", "region_value": 1}}
+            _assert_three_way_clue_match(3, clue, row1, row_assignments)
+
+    # Core counting clues must still reject empty regions across encoder, evaluator, and Board.
+    vm = VarManager(3)
+    encoder = CNFEncoder(vm)
+    evaluator = DirectSemanticEvaluator()
+    assign_3x3 = _full_grid_assignment(3, [])
+    base_puzzle = json.loads((PUZZLES_DIR / "3x3" / "puzzle_3x3_01.json").read_text(encoding="utf-8"))
+    for kind in ("EXACTLY", "AT_LEAST", "AT_MOST"):
+        empty_clue = {"id": "clue_A1", "type": kind, "params": {"count": 0, **_explicit([])},
+                      "description": "Empty core region."}
+        with pytest.raises(ValueError):
+            encoder.encode_clue(empty_clue, [])
+        with pytest.raises(ValueError):
+            evaluator.evaluate(empty_clue, [], assign_3x3)
+        puzzle_copy = json.loads(json.dumps(base_puzzle))
+        puzzle_copy["cells"][0]["clue"] = empty_clue
+        with pytest.raises(ValueError):
+            Board(puzzle_copy)
+
+
+@pytest.mark.parametrize("puzzle_file", EXTENSION_PUZZLES, ids=lambda p: p.stem)
+def test_b3_extensions_full_pipeline_uniqueness_and_no_guess(puzzle_file: Path) -> None:
+    data = json.loads(puzzle_file.read_text(encoding="utf-8"))
+    board = Board(data)
+    engine = GameEngine(board)
+    agent = LogicAgent(engine)
+
+    # 1. Uniqueness audit via LogicAgent and via raw CNFEncoder + DPLLSolver (no verdict units).
+    full_clues = [cell["clue"] for cell in data["cells"]]
+    assert agent.check_uniqueness(full_clues) == "UNIQUE"
+
+    vm = VarManager(board.size)
+    encoder = CNFEncoder(vm)
+    solver = DPLLSolver()
+    raw_pairs = [
+        (clue, board.get_region_cells(clue["params"])
+         if clue["type"] in {"EXACTLY", "AT_LEAST", "AT_MOST"} else [])
+        for clue in full_clues
+    ]
+    full_formula = encoder.build_kb(raw_pairs, {})
+    num_vars = vm.primary_vars + vm.stats()["aux_vars"]
+    first = solver.solve(full_formula, num_vars)
+    assert first.status == "SAT"
+    expected = {vm.get_var(cell["coord"]): cell["secret_role"] == "CRIMINAL" for cell in data["cells"]}
+    assert {var: first.model[var] for var in expected} == expected
+    blocking_clause = [-var if first.model[var] else var for var in expected]
+    assert solver.solve(full_formula + [blocking_clause], num_vars).status == "UNSAT"
+
+    # 2. Full no-guess reveal loop through LogicAgent matches independent oracle trace.
+    result = agent.solve_all()
+    assert result["status"] == "SOLVED"
+    assert engine.is_solved()
+    expected_trace = _reference_reveal_trace(data)
+    assert [step["coord"] for step in agent.trace.steps] == expected_trace
+
+
+def test_b3_board_and_agent_extension_region_limits() -> None:
+    mixed_path = PUZZLES_DIR / "extensions" / "puzzle_ext_mixed_4x4_01.json"
+    template = json.loads(mixed_path.read_text(encoding="utf-8"))
+    coords_4x4 = [f"{chr(65 + col)}{row}" for row in range(1, 5) for col in range(4)]
+
+    # PARITY: 8 cells valid on Board + LogicAgent, 9 cells rejected by Board.
+    parity_8 = json.loads(json.dumps(template))
+    parity_8["cells"][0]["clue"]["params"] = {**_explicit(coords_4x4[:8]), "parity": "EVEN"}
+    assert LogicAgent(GameEngine(Board(parity_8))).hint()["status"] in {"PROVABLE", "AMBIGUOUS"}
+
+    parity_9 = json.loads(json.dumps(template))
+    parity_9["cells"][0]["clue"]["params"] = {**_explicit(coords_4x4[:9]), "parity": "EVEN"}
+    with pytest.raises(ValueError, match="maximum is 8"):
+        Board(parity_9)
+
+    # COMPARE_COUNT: 8 + 8 disjoint (16 cells) valid on Board + LogicAgent; 9 cells on either side rejected.
+    compare_16 = json.loads(json.dumps(template))
+    compare_16["cells"][1]["clue"]["params"] = {
+        "region_1": _explicit(coords_4x4[:8]), "op": "=", "region_2": _explicit(coords_4x4[8:]),
+    }
+    assert LogicAgent(GameEngine(Board(compare_16))).hint()["status"] in {"PROVABLE", "AMBIGUOUS"}
+
+    for side in ("region_1", "region_2"):
+        compare_9 = json.loads(json.dumps(compare_16))
+        compare_9["cells"][1]["clue"]["params"][side] = _explicit(coords_4x4[:9])
+        with pytest.raises(ValueError, match="maximum is 8"):
+            Board(compare_9)
+
+
+def test_b3_board_and_agent_empty_explicit_extension_regions() -> None:
+    parity_data = json.loads((PUZZLES_DIR / "extensions" / "puzzle_ext_parity_3x3_01.json").read_text(encoding="utf-8"))
+    parity_even = json.loads(json.dumps(parity_data))
+    parity_even["cells"][0]["clue"]["params"] = {**_explicit([]), "parity": "EVEN"}
+    agent_even = LogicAgent(GameEngine(Board(parity_even)))
+    assert agent_even.check_entailment("B1") != "INCONSISTENT"
+
+    parity_odd = json.loads(json.dumps(parity_data))
+    parity_odd["cells"][0]["clue"]["params"] = {**_explicit([]), "parity": "ODD"}
+    agent_odd = LogicAgent(GameEngine(Board(parity_odd)))
+    assert agent_odd.check_entailment("B1") == "INCONSISTENT"
+    with pytest.raises(ValueError, match="INCONSISTENT"):
+        agent_odd.step()
+
+    compare_data = json.loads((PUZZLES_DIR / "extensions" / "puzzle_ext_compare_3x3_01.json").read_text(encoding="utf-8"))
+    compare_eq = json.loads(json.dumps(compare_data))
+    compare_eq["cells"][0]["clue"]["params"] = {
+        "region_1": _explicit([]), "op": "=", "region_2": _explicit([]),
+    }
+    agent_cmp_eq = LogicAgent(GameEngine(Board(compare_eq)))
+    assert agent_cmp_eq.check_entailment("B1") != "INCONSISTENT"
+
+    for bad_op in ("<", ">"):
+        compare_bad = json.loads(json.dumps(compare_data))
+        compare_bad["cells"][0]["clue"]["params"] = {
+            "region_1": _explicit([]), "op": bad_op, "region_2": _explicit([]),
+        }
+        agent_cmp_bad = LogicAgent(GameEngine(Board(compare_bad)))
+        assert agent_cmp_bad.check_entailment("B1") == "INCONSISTENT"
+        with pytest.raises(ValueError, match="INCONSISTENT"):
+            agent_cmp_bad.step()
 

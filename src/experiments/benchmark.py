@@ -17,7 +17,7 @@ import tempfile
 from time import perf_counter
 from typing import Callable
 
-from .runners import BenchmarkContext, STATUSES, TrialResult, UnsupportedPuzzleError, reference_core
+from .runners import BenchmarkContext, STATUSES, TrialResult, UnsupportedPuzzleError, logic_agent, reference_core
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -25,9 +25,11 @@ ROOT = Path(__file__).resolve().parents[2]
 def resolve_runner(spec: str) -> Callable[[BenchmarkContext], str]:
     if spec == "reference-core":
         return reference_core
+    if spec == "logic-agent":
+        return logic_agent
     module, separator, name = spec.partition(":")
     if not separator or not module or not name:
-        raise ValueError("Runner must be reference-core or module:function")
+        raise ValueError("Runner must be reference-core, logic-agent, or module:function")
     runner = getattr(importlib.import_module(module), name)
     if not callable(runner):
         raise ValueError(f"Runner is not callable: {spec}")
@@ -158,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, default=ROOT / "reports/benchmark")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--timeout", type=float, default=10.0, help="Hard seconds per trial, including worker startup")
-    parser.add_argument("--runner", default="reference-core", help="reference-core or module:function adapter")
+    parser.add_argument("--runner", default="reference-core", help="reference-core, logic-agent, or module:function adapter")
     parser.add_argument("--no-plots", action="store_true")
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--progress", type=Path, help=argparse.SUPPRESS)
