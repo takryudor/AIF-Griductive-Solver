@@ -8,6 +8,30 @@ from __future__ import annotations
 
 from typing import Any
 
+from .coords import resolve_region
+
+
+def _infer_board_size(norm_assign: dict[str, bool], *region_params: Any) -> int:
+    """Suy diễn kích thước bàn cờ N từ các tọa độ trong phép gán và các tham số vùng."""
+    coords: list[str] = list(norm_assign.keys())
+    for p in region_params:
+        if isinstance(p, dict):
+            val = p.get("region_value")
+            if isinstance(val, str) and len(val) >= 2 and val[0].isalpha() and val[1:].isdigit():
+                coords.append(val)
+            elif isinstance(val, list):
+                for item in val:
+                    if isinstance(item, str) and len(item) >= 2 and item[0].isalpha() and item[1:].isdigit():
+                        coords.append(item)
+            elif isinstance(val, int) and p.get("region_type") == "ROW":
+                coords.append(f"A{val}")
+            elif isinstance(val, str) and len(val) == 1 and p.get("region_type") == "COL" and val.isalpha():
+                coords.append(f"{val}1")
+
+    max_r = max([int(k[1:]) for k in coords if k[1:].isdigit()] or [1])
+    max_c = max([ord(k[0].upper()) - 64 for k in coords if k and "A" <= k[0].upper() <= "Z"] or [1])
+    return max(max_r, max_c, 1)
+
 
 class DirectSemanticEvaluator:
     """Đánh giá ngữ nghĩa trực tiếp cho các mẫu manh mối cốt lõi."""
@@ -113,5 +137,55 @@ class DirectSemanticEvaluator:
                 return criminal_count >= count
             if clue_type == "AT_MOST":
                 return criminal_count <= count
+
+        if clue_type == "PARITY":
+            parity = params.get("parity")
+            if parity not in ("EVEN", "ODD") or "count" in params or "k" in params:
+                raise ValueError("PARITY requires parity='EVEN' or 'ODD' and does not use count/k")
+
+            if region_cells:
+                cells = [c.strip().upper() for c in region_cells]
+                if len(cells) > 8:
+                    raise ValueError(f"PARITY region has {len(cells)} cells; maximum is 8")
+            else:
+                board_size = _infer_board_size(norm_assign, params)
+                cells = resolve_region(board_size, params, max_cells=8, allow_empty=True)
+
+            for c in cells:
+                if c not in norm_assign:
+                    raise KeyError(f"Region cell '{c}' not found in assignment")
+
+            criminal_count = sum(1 for c in cells if norm_assign[c])
+            return criminal_count % 2 == 0 if parity == "EVEN" else criminal_count % 2 == 1
+
+        if clue_type == "COMPARE_COUNT":
+            if any(key in params for key in ("region1", "left", "right", "operator")):
+                raise ValueError("COMPARE_COUNT must use region_1, op, and region_2")
+
+            op = params.get("op")
+            if op not in ("<", ">", "="):
+                raise ValueError("COMPARE_COUNT op must be '<', '>', or '='")
+
+            reg1 = params.get("region_1")
+            reg2 = params.get("region_2")
+            if not isinstance(reg1, dict) or not isinstance(reg2, dict):
+                raise ValueError("COMPARE_COUNT requires region_1 and region_2 to be dicts")
+
+            board_size = _infer_board_size(norm_assign, reg1, reg2)
+            left_cells = resolve_region(board_size, reg1, max_cells=8, allow_empty=True)
+            right_cells = resolve_region(board_size, reg2, max_cells=8, allow_empty=True)
+
+            for c in set(left_cells) | set(right_cells):
+                if c not in norm_assign:
+                    raise KeyError(f"Region cell '{c}' not found in assignment")
+
+            left_count = sum(1 for c in left_cells if norm_assign[c])
+            right_count = sum(1 for c in right_cells if norm_assign[c])
+
+            if op == "<":
+                return left_count < right_count
+            if op == ">":
+                return left_count > right_count
+            return left_count == right_count
 
         raise ValueError(f"Unsupported clue type: '{raw_type}'")
