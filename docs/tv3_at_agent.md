@@ -87,12 +87,14 @@
 
 ### 4. Checklist hoàn thành Phase 2
 
-- [ ] Cài đặt `LogicAgent` trong `src/agent/logic_agent.py`: `check_entailment`, `find_provable_cell`, `step`, `solve_all`.
-- [ ] Cài đặt tính năng `hint()` không làm lộ dữ liệu ẩn.
-- [ ] Cài đặt tính năng `check_uniqueness()` kiểm tra nghiệm duy nhất.
-- [ ] Cài đặt `DeductionTraceLogger` trong `src/agent/trace_logger.py`.
-- [ ] Viết unit tests trong `tests/test_agent.py` kiểm tra toàn bộ luồng suy luận, test bắt lỗi `AMBIGUOUS` và `INCONSISTENT`, đạt pass 100%.
-- [ ] Phối hợp cùng TV4 ghép `LogicAgent` vào GUI PySide6.
+- [x] Cài đặt `LogicAgent` trong `src/agent/logic_agent.py`: `check_entailment`, `find_provable_cell`, `step`, `solve_all`.
+- [x] Cài đặt tính năng `hint()` không làm lộ dữ liệu ẩn.
+- [x] Cài đặt tính năng `check_uniqueness()` kiểm tra nghiệm duy nhất từ danh sách manh mối đầy đủ được cấp tường minh.
+- [x] Cài đặt `DeductionTraceLogger` trong `src/agent/trace_logger.py`.
+- [x] Viết unit tests trong `tests/test_agent.py` kiểm tra luồng suy luận, `AMBIGUOUS`, `INCONSISTENT` và toàn bộ puzzle chuẩn.
+- [x] Cung cấp `AgentBackend` theo interface GUI PySide6 và tùy chọn chạy `python -m src.gui.app --real-puzzle <path>`; cần TV4 kiểm tra tương tác desktop và luồng tạo puzzle tùy chỉnh.
+- [x] Tích hợp `PARITY` và `COMPARE_COUNT` qua Board, CNF/DPLL và LogicAgent; kiểm tra giới hạn 8 ô, vùng rỗng, giao vùng, giải và uniqueness audit cho các fixture extension.
+- [x] Ghi toàn bộ truy vấn SAT và metrics phát sinh trong mỗi bước `step()`/`prove()` vào deduction trace.
 - [ ] Soạn thảo phần Agent & Deduction trên trang Prism (`content/04_thuat_toan.tex`, `appendix/appendix.tex`).
 
 > 💡 **Nhắc nhở:** Sau khi hoàn thành toàn bộ checklist trên, tiến hành tạo Pull Request từ `feature/agent-engine` vào `develop` để chốt Code Freeze trước **23:59 Thứ Bảy, 21/11/2026**.

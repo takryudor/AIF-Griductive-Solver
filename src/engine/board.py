@@ -6,11 +6,55 @@ NEIGHBORS, EXPLICIT) và nạp câu đố từ file JSON.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
+from copy import deepcopy
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from copy import deepcopy
+
+
+def resolve_region_cells(
+    size: int,
+    params: dict[str, Any],
+    *,
+    allow_empty: bool = False,
+    anchor_coord: str | None = None,
+) -> list[str]:
+    """Resolve and validate one region specification against a board size."""
+    if not isinstance(params, dict):
+        raise TypeError("Region parameters must be an object")
+    kind, value = params.get("region_type"), params.get("region_value")
+    valid_coords = {f"{chr(65 + col)}{row}" for row in range(1, size + 1)
+                    for col in range(size)}
+    if kind == "ROW":
+        if type(value) is not int or not 1 <= value <= size:
+            raise ValueError("Invalid row")
+        cells = [f"{chr(65 + col)}{value}" for col in range(size)]
+    elif kind == "COL":
+        if not isinstance(value, str) or len(value) != 1 or not "A" <= value <= chr(64 + size):
+            raise ValueError("Invalid column")
+        cells = [f"{value}{row}" for row in range(1, size + 1)]
+    elif kind == "NEIGHBORS":
+        center = value if value is not None else anchor_coord
+        if not isinstance(center, str) or center not in valid_coords:
+            raise ValueError("Invalid neighbor center")
+        col, row = ord(center[0]) - 65, int(center[1:])
+        cells = [f"{chr(65 + col_index)}{row_index}"
+                 for row_index in range(max(1, row - 1), min(size, row + 1) + 1)
+                 for col_index in range(max(0, col - 1), min(size - 1, col + 1) + 1)
+                 if (col_index, row_index) != (col, row)]
+    elif kind == "EXPLICIT":
+        if not isinstance(value, list) or any(not isinstance(coord, str) or coord not in valid_coords
+                                              for coord in value):
+            raise ValueError("Invalid explicit region")
+        if len(set(value)) != len(value):
+            raise ValueError("Explicit region contains duplicate coordinates")
+        if not value and not allow_empty:
+            raise ValueError("Explicit region must not be empty")
+        cells = list(value)
+    else:
+        raise ValueError(f"Unsupported region type: {kind}")
+    return cells
 
 
 @dataclass
@@ -30,7 +74,7 @@ class Board:
 
     def __init__(self, puzzle_data: dict[str, Any]) -> None:
         if not isinstance(puzzle_data, dict):
-            raise ValueError("Puzzle must be an object")
+            raise TypeError("Puzzle must be an object")
         size = puzzle_data.get("size")
         if type(size) is not int or size not in (3, 4, 5):
             raise ValueError("Board size must be 3, 4, or 5")
@@ -58,7 +102,7 @@ class Board:
                 raise ValueError(f"Invalid initial reveal flag at {coord}")
             clue = raw.get("clue")
             if not isinstance(clue, dict) or not isinstance(clue.get("params"), dict):
-                raise ValueError(f"Invalid clue at {coord}")
+                raise TypeError(f"Invalid clue at {coord}")
             self._cells[coord] = Cell(
                 coord, raw["name"], raw["role"], raw["secret_role"],
                 raw["is_revealed_initially"], deepcopy(clue),
@@ -86,6 +130,23 @@ class Board:
                 count = params.get("count")
                 if type(count) is not int or not 0 <= count <= len(region):
                     raise ValueError(f"Invalid count at {cell.coord}")
+            elif kind == "PARITY":
+                if params.get("parity") not in ("EVEN", "ODD") or "count" in params or "k" in params:
+                    raise ValueError(f"Invalid PARITY clue at {cell.coord}")
+                region = resolve_region_cells(self.size, params, allow_empty=True)
+                if len(region) > 8:
+                    raise ValueError(f"PARITY region at {cell.coord} has {len(region)} cells; maximum is 8")
+            elif kind == "COMPARE_COUNT":
+                if params.get("op") not in ("<", ">", "="):
+                    raise ValueError(f"Invalid COMPARE_COUNT operator at {cell.coord}")
+                if any(key in params for key in ("region1", "left", "right", "operator")):
+                    raise ValueError(f"Invalid COMPARE_COUNT fields at {cell.coord}")
+                for key in ("region_1", "region_2"):
+                    region = resolve_region_cells(self.size, params.get(key), allow_empty=True)
+                    if len(region) > 8:
+                        raise ValueError(
+                            f"COMPARE_COUNT {key} at {cell.coord} has {len(region)} cells; maximum is 8"
+                        )
             else:
                 raise ValueError(f"Unsupported clue type at {cell.coord}: {kind}")
 
@@ -97,31 +158,7 @@ class Board:
 
     def get_region_cells(self, clue_params: dict[str, Any], anchor_coord: str | None = None) -> list[str]:
         """Trả về danh sách tọa độ các ô thuộc vùng tham chiếu (ROW, COL, NEIGHBORS, EXPLICIT)."""
-        if not isinstance(clue_params, dict):
-            raise ValueError("Region parameters must be an object")
-        kind = clue_params.get("region_type")
-        value = clue_params.get("region_value")
-        if kind == "ROW":
-            if type(value) is not int or not 1 <= value <= self.size:
-                raise ValueError("Invalid row")
-            return [f"{chr(65 + col)}{value}" for col in range(self.size)]
-        if kind == "COL":
-            if not isinstance(value, str) or len(value) != 1 or not "A" <= value <= chr(64 + self.size):
-                raise ValueError("Invalid column")
-            return [f"{value}{row}" for row in range(1, self.size + 1)]
-        if kind == "NEIGHBORS":
-            center = value if value is not None else anchor_coord
-            if not isinstance(center, str) or center not in self._cells:
-                raise ValueError("Invalid neighbor center")
-            col, row = ord(center[0]) - 65, int(center[1:])
-            return [f"{chr(65 + c)}{r}" for r in range(max(1, row - 1), min(self.size, row + 1) + 1)
-                    for c in range(max(0, col - 1), min(self.size - 1, col + 1) + 1)
-                    if r != row or c != col]
-        if kind == "EXPLICIT":
-            if not isinstance(value, list) or not value or any(not isinstance(coord, str) or coord not in self._cells for coord in value) or len(set(value)) != len(value):
-                raise ValueError("Invalid explicit region")
-            return list(value)
-        raise ValueError(f"Unsupported region type: {kind}")
+        return resolve_region_cells(self.size, clue_params, anchor_coord=anchor_coord)
 
     def get_all_coords(self) -> list[str]:
         """Trả về danh sách tất cả tọa độ theo thứ tự row-major (tất định)."""
