@@ -9,6 +9,7 @@ from __future__ import annotations
 import itertools
 from typing import Any
 
+from .coords import resolve_region
 from .var_manager import VarManager
 
 
@@ -87,6 +88,165 @@ class CNFEncoder:
         Kết hợp các mệnh đề của AT_LEAST(k, R) và AT_MOST(k, R).
         """
         return self.encode_at_least(var_ids, k) + self.encode_at_most(var_ids, k)
+
+    def _encode_xor(self, left: int, right: int, output: int) -> list[list[int]]:
+        """Mã hóa ràng buộc output <=> (left ^ right) thành 4 mệnh đề CNF."""
+        return [
+            [left, right, -output],
+            [-left, -right, -output],
+            [left, -right, output],
+            [-left, right, output],
+        ]
+
+    def _encode_and(self, left: int, right: int) -> tuple[int, list[list[int]]]:
+        """Mã hóa ràng buộc output <=> (left & right)."""
+        output = self.var_manager.allocate_aux_var()
+        clauses = [[-output, left], [-output, right], [output, -left, -right]]
+        return output, clauses
+
+    def _encode_or(self, left: int, right: int) -> tuple[int, list[list[int]]]:
+        """Mã hóa ràng buộc output <=> (left | right)."""
+        output = self.var_manager.allocate_aux_var()
+        clauses = [[output, -left], [output, -right], [-output, left, right]]
+        return output, clauses
+
+    def _encode_thresholds(self, variables: list[int]) -> tuple[list[int], list[list[int]]]:
+        """Xây dựng mạng ngưỡng đơn phân T_k <=> (sum(variables) >= k)."""
+        if not variables:
+            return [], []
+
+        clauses: list[list[int]] = []
+        thresholds = [variables[0]]
+
+        for i in range(1, len(variables)):
+            v = variables[i]
+            new_thresholds: list[int] = []
+            for j in range(len(thresholds) + 1):
+                if j == 0:
+                    t1, cl = self._encode_or(thresholds[0], v)
+                    clauses.extend(cl)
+                    new_thresholds.append(t1)
+                elif j == len(thresholds):
+                    tk, cl = self._encode_and(thresholds[-1], v)
+                    clauses.extend(cl)
+                    new_thresholds.append(tk)
+                else:
+                    added, cl_and = self._encode_and(thresholds[j - 1], v)
+                    clauses.extend(cl_and)
+                    tj, cl_or = self._encode_or(thresholds[j], added)
+                    clauses.extend(cl_or)
+                    new_thresholds.append(tj)
+            thresholds = new_thresholds
+
+        return thresholds, clauses
+
+    def encode_parity(self, region_cells: list[str], parity: str) -> list[list[int]]:
+        """Mã hóa ràng buộc PARITY(region, parity) bằng chuỗi cổng Tseitin XOR.
+
+        Args:
+            region_cells: Danh sách tọa độ ô trong vùng (|R| <= 8).
+            parity: 'EVEN' hoặc 'ODD'.
+
+        Returns:
+            Danh sách mệnh đề CNF.
+        """
+        if parity not in ("EVEN", "ODD"):
+            raise ValueError(f"PARITY requires parity='EVEN' or 'ODD', got {parity}")
+
+        if len(region_cells) > 8:
+            raise ValueError(f"PARITY region has {len(region_cells)} cells; maximum is 8")
+
+        if len(set(region_cells)) != len(region_cells):
+            raise ValueError("PARITY region must not contain duplicate coordinates")
+
+        if len(region_cells) == 0:
+            return [] if parity == "EVEN" else [[]]
+
+        if len(region_cells) == 1:
+            var = self.var_manager.get_var(region_cells[0])
+            return [[var]] if parity == "ODD" else [[-var]]
+
+        clauses: list[list[int]] = []
+        vars_in_region = [self.var_manager.get_var(c) for c in region_cells]
+        accumulator = vars_in_region[0]
+        for v in vars_in_region[1:]:
+            out_var = self.var_manager.allocate_aux_var()
+            clauses.extend(self._encode_xor(accumulator, v, out_var))
+            accumulator = out_var
+
+        clauses.append([accumulator] if parity == "ODD" else [-accumulator])
+        return clauses
+
+    def encode_compare_count(
+        self,
+        left_cells: list[str],
+        op: str,
+        right_cells: list[str],
+    ) -> list[list[int]]:
+        """Mã hóa ràng buộc COMPARE_COUNT(region_1, op, region_2) qua mạng ngưỡng đơn phân.
+
+        Args:
+            left_cells: Danh sách tọa độ ô vế trái (|R_1| <= 8).
+            op: Một trong các phép so sánh '<', '>', '='.
+            right_cells: Danh sách tọa độ ô vế phải (|R_2| <= 8).
+
+        Returns:
+            Danh sách mệnh đề CNF.
+        """
+        if op not in ("<", ">", "="):
+            raise ValueError(f"COMPARE_COUNT op must be '<', '>', or '=', got {op}")
+
+        if len(left_cells) > 8:
+            raise ValueError(f"COMPARE_COUNT region_1 has {len(left_cells)} cells; maximum is 8")
+        if len(right_cells) > 8:
+            raise ValueError(f"COMPARE_COUNT region_2 has {len(right_cells)} cells; maximum is 8")
+
+        if len(set(left_cells)) != len(left_cells):
+            raise ValueError("COMPARE_COUNT left region must not contain duplicate coordinates")
+        if len(set(right_cells)) != len(right_cells):
+            raise ValueError("COMPARE_COUNT right region must not contain duplicate coordinates")
+
+        left_vars = [self.var_manager.get_var(c) for c in left_cells]
+        right_vars = [self.var_manager.get_var(c) for c in right_cells]
+
+        left_thresholds, clauses_l = self._encode_thresholds(left_vars)
+        right_thresholds, clauses_r = self._encode_thresholds(right_vars)
+        clauses = clauses_l + clauses_r
+
+        if op == "=":
+            max_len = max(len(left_thresholds), len(right_thresholds))
+            for k in range(max_len):
+                l_var = left_thresholds[k] if k < len(left_thresholds) else None
+                r_var = right_thresholds[k] if k < len(right_thresholds) else None
+                if l_var is None:
+                    if r_var is not None:
+                        clauses.append([-r_var])
+                elif r_var is None:
+                    clauses.append([-l_var])
+                else:
+                    clauses.extend([[-l_var, r_var], [l_var, -r_var]])
+            return clauses
+
+        if op == ">":
+            left_thresholds, right_thresholds = right_thresholds, left_thresholds
+
+        # For '<': sum(left) < sum(right) <=> exists k: (right >= k and not(left >= k))
+        terms: list[int] = []
+        max_len = max(len(left_thresholds), len(right_thresholds))
+        for k in range(max_len):
+            l_var = left_thresholds[k] if k < len(left_thresholds) else None
+            r_var = right_thresholds[k] if k < len(right_thresholds) else None
+            if r_var is None:
+                continue
+            if l_var is None:
+                terms.append(r_var)
+            else:
+                w, cl_w = self._encode_and(-l_var, r_var)
+                clauses.extend(cl_w)
+                terms.append(w)
+
+        clauses.append(terms)
+        return clauses
 
     def encode_clue(self, clue: dict[str, Any], region_cells: list[str]) -> list[list[int]]:
         """Mã hóa một manh mối thành danh sách các mệnh đề CNF.
@@ -173,6 +333,34 @@ class CNFEncoder:
             if clue_type == "AT_MOST":
                 return self.encode_at_most(var_ids, count)
 
+        if clue_type == "PARITY":
+            parity = params.get("parity")
+            if parity not in ("EVEN", "ODD") or "count" in params or "k" in params:
+                raise ValueError("PARITY requires parity='EVEN' or 'ODD' and does not use count/k")
+
+            cells = region_cells if region_cells else resolve_region(
+                self.var_manager.board_size, params, max_cells=8, allow_empty=True
+            )
+            return self.encode_parity(cells, parity)
+
+        if clue_type == "COMPARE_COUNT":
+            if any(key in params for key in ("region1", "left", "right", "operator")):
+                raise ValueError("COMPARE_COUNT must use region_1, op, and region_2")
+
+            op = params.get("op")
+            if op not in ("<", ">", "="):
+                raise ValueError("COMPARE_COUNT op must be '<', '>', or '='")
+
+            reg1 = params.get("region_1")
+            reg2 = params.get("region_2")
+            if not isinstance(reg1, dict) or not isinstance(reg2, dict):
+                raise ValueError("COMPARE_COUNT requires region_1 and region_2 to be dicts")
+
+            left_cells = resolve_region(self.var_manager.board_size, reg1, max_cells=8, allow_empty=True)
+            right_cells = resolve_region(self.var_manager.board_size, reg2, max_cells=8, allow_empty=True)
+
+            return self.encode_compare_count(left_cells, op, right_cells)
+
         raise ValueError(f"Unsupported clue type: '{raw_type}'")
 
     def build_kb(
@@ -190,6 +378,7 @@ class CNFEncoder:
             Danh sách mệnh đề CNF chuẩn DIMACS đại diện cho KB_t.
         """
         kb: list[list[int]] = []
+        self.var_manager.reset_auxiliary_variables()
 
         # 1. Mã hóa toàn bộ manh mối đã hé lộ
         for clue, region_cells in revealed_clues:

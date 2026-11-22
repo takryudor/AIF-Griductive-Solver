@@ -93,6 +93,10 @@ class VarManager:
         self._next_aux_var += 1
         return aux_id
 
+    def reset_auxiliary_variables(self) -> None:
+        """Đặt lại chỉ số cấp phát biến phụ trợ về N^2 + 1 để tái sử dụng dải ID tất định khi xây dựng KB mới."""
+        self._next_aux_var = self.primary_vars + 1
+
     def is_primary(self, var_id: int) -> bool:
         """Kiểm tra var_id có phải là biến chính [1..N^2] hay không."""
         return 1 <= var_id <= self.primary_vars

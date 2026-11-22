@@ -22,6 +22,8 @@
 
 ### 1. Các file liên quan trong Phase 2
 
+- `src/logic/coords.py` — Module phân giải tọa độ lưới $N \times N$ tự chứa (`ROW`, `COL`, `NEIGHBORS`, `EXPLICIT`), giới hạn $\le 8$ ô, loại bỏ hoàn toàn phụ thuộc ngược vào engine.
+- `src/logic/var_manager.py` — Bổ sung `reset_auxiliary_variables()` để tái thiết lập chỉ số biến phụ trợ tất định khi xây dựng $KB_t$.
 - `src/logic/cnf_encoder.py` — Bổ sung mã hóa 2 manh mối `PARITY` và `COMPARE_COUNT`.
 - `src/logic/semantic_evaluator.py` — Bổ sung thẩm định chân trị trực tiếp cho 2 manh mối mở rộng.
 - `tests/test_encoder.py` — Bổ sung test cases kiểm chứng chéo toàn diện cho 2 extensions.
@@ -75,11 +77,11 @@
 
 ### 4. Checklist hoàn thành Phase 2
 
-- [ ] Cài đặt xong mã hóa CNF cho `PARITY` trong `cnf_encoder.py`.
-- [ ] Cài đặt xong mã hóa CNF cho `COMPARE_COUNT` trong `cnf_encoder.py`.
-- [ ] Cập nhật `semantic_evaluator.py` thẩm định trực tiếp `PARITY` và `COMPARE_COUNT`.
-- [ ] Bổ sung unit tests và cross-validation trong `tests/test_encoder.py` pass 100%.
-- [ ] Kiểm tra tương thích với `LogicAgent` của TV3 khi chạy suy luận giải câu đố.
+- [x] Cài đặt xong mã hóa CNF cho `PARITY` trong `cnf_encoder.py`.
+- [x] Cài đặt xong mã hóa CNF cho `COMPARE_COUNT` trong `cnf_encoder.py`.
+- [x] Cập nhật `semantic_evaluator.py` thẩm định trực tiếp `PARITY` và `COMPARE_COUNT`.
+- [x] Bổ sung unit tests và cross-validation trong `tests/test_encoder.py` pass 100%.
+- [x] Kiểm tra tương thích với `LogicAgent` của TV3 khi chạy suy luận giải câu đố.
 - [ ] Hoàn thành dự thảo Mục 2 và Mục 3 trong Báo cáo LaTeX trên trang Prism (`content/02_mo_hinh_hoa.tex`, `content/03_ma_hoa_cnf.tex`).
 
 > 💡 **Nhắc nhở:** Sau khi hoàn thành toàn bộ checklist trên, tiến hành tạo Pull Request từ `feature/logic-cnf` vào `develop` để chốt Code Freeze trước **23:59 Thứ Bảy, 21/11/2026**.
