@@ -20,7 +20,7 @@ class CardWidget(QWidget):
         super().__init__(parent)
         self.cell, self.faces, self.settings, self.tier = cell, faces, settings, tier
         self.highlighted = self.owner_marked = False
-        self.dev_forced: str | None = None
+        self.highlight_regions: tuple[int, ...] = ()
         self._flip = 1.0
         self._pulse = self._shake = 0.0
         self._animations: dict[str, QVariantAnimation] = {}
@@ -103,18 +103,14 @@ class CardWidget(QWidget):
             self._animate("_flip", int(self.settings.get("animation_ms", 250)))
         self.update()
 
-    def set_highlighted(self, highlighted: bool) -> None:
-        self.highlighted = highlighted
-        self.update()
+    def set_highlighted(self, highlighted: bool, regions: tuple[int, ...] = ()) -> None:
+        if (self.highlighted, self.highlight_regions) != (highlighted, regions):
+            self.highlighted, self.highlight_regions = highlighted, regions
+            self.update()
 
     def set_owner(self, owner: bool) -> None:
         self.owner_marked = owner
         self.update()
-
-    def set_dev_forced(self, status: str | None) -> None:
-        if self.dev_forced != status:
-            self.dev_forced = status
-            self.update()
 
     def pulse(self) -> None:
         self._animate("_pulse", max(400, int(self.settings.get("animation_ms", 250)) * 3))
@@ -167,10 +163,11 @@ class CardWidget(QWidget):
         painter.scale(max(.04, abs(math.cos(self._flip * math.pi))), 1)
         painter.translate(-self.width() / 2, -self.height() / 2)
         background, border, _, _ = THEME.card(self.cell.status)
-        width = 4 if self.highlighted else 1.3
-        border = THEME.highlight if self.highlighted else border
+        single_region = self.highlighted and not self.highlight_regions
+        width = 4 if single_region else 1.3
+        border = THEME.highlight if single_region else border
         rect = QRectF(3, 3, self.width() - 6, self.height() - 6)
-        if self.highlighted:
+        if single_region:
             glow = QColor(THEME.glow)
             glow.setAlpha(110)
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -181,6 +178,13 @@ class CardWidget(QWidget):
         painter.drawRoundedRect(rect, 10 if self.tier != "compact" else 7, 10)
         self._paint_content(painter)
         self._paint_markers(painter, rect)
+        if self.highlight_regions:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for layer, region in enumerate(self.highlight_regions):
+                style = Qt.PenStyle.SolidLine if region == 0 else Qt.PenStyle.DashLine
+                painter.setPen(QPen(QColor(THEME.compare_colors[region]), 3, style))
+                inset = layer * 4
+                painter.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), 7, 7)
 
     def _font(self, points: float, bold: bool = False) -> QFont:
         font = QFont(self.font())
@@ -251,20 +255,6 @@ class CardWidget(QWidget):
         self._text(painter, self._badge(), rect.adjusted(1, 0, -1, 0), size, True, foreground)
 
     def _paint_markers(self, painter: QPainter, rect: QRectF) -> None:
-        if self.dev_forced and self.cell.status == "hidden":
-            dev_col = THEME.criminal_border if self.dev_forced == "criminal" else THEME.innocent_border
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(dev_col), 2, Qt.PenStyle.DashLine))
-            painter.drawRoundedRect(rect.adjusted(2, 2, -2, -2), 8, 8)
-            tag_text = "[C]" if self.dev_forced == "criminal" else "[I]"
-            tag_w = 24
-            tag_rect = QRectF(self.width() - tag_w - 6, 6, tag_w, 14)
-            painter.setBrush(QColor(dev_col))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(tag_rect, 3, 3)
-            painter.setFont(self._font(6.5, bold=True))
-            painter.setPen(QColor("#ffffff"))
-            painter.drawText(tag_rect, Qt.AlignmentFlag.AlignCenter, tag_text)
         if self.owner_marked:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(THEME.owner))

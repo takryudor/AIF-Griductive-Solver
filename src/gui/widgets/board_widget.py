@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QRect, Signal, QSize
 from PySide6.QtGui import QColor, QMouseEvent, QPaintEvent, QPainter, QResizeEvent
 from PySide6.QtWidgets import QWidget, QSizePolicy
 from src.gui.core.coords import format_coord, parse_coord
-from src.gui.core.models import PublicState
+from src.gui.core.models import ClueView, PublicState
 from src.gui.theme.theme import THEME
 from .card_widget import CardWidget
 
@@ -50,25 +50,7 @@ class BoardWidget(QWidget):
             for cell in state.cells:
                 if cell.coord in self.cards:
                     self.cards[cell.coord].update_cell(cell)
-        self._update_dev_overlay(state)
         self.update()
-
-    def _update_dev_overlay(self, state: PublicState) -> None:
-        import os
-        dev_active = (os.environ.get("GRIDUCTIVE_DEV") == "1")
-        show_forced = dev_active and bool(self.settings.get("show_forced_cells", False))
-        if not show_forced:
-            for card in self.cards.values():
-                card.set_dev_forced(None)
-            return
-        from src.gui.mock.mock_entailment import compute_entailment
-        revealed_verdicts = {c.coord: c.status for c in state.cells if c.status != "hidden"}
-        forced_map, inc, _ = compute_entailment(state.revealed_clues, revealed_verdicts, state.size)
-        for coord, card in self.cards.items():
-            if card.cell.status == "hidden":
-                card.set_dev_forced(forced_map.get(coord))
-            else:
-                card.set_dev_forced(None)
 
     def _clear_cards(self) -> None:
         for card in self.cards.values():
@@ -101,10 +83,17 @@ class BoardWidget(QWidget):
             card.setGeometry(left + column * (width + gap), top + row * (height + gap), width, height)
         self.update()
 
-    def highlight_cells(self, coords: list[str]) -> None:
-        targets = set(coords)
-        for coord, card in self.cards.items():
-            card.set_highlighted(coord in targets)
+    def highlight_clue(self, clue: ClueView) -> None:
+        if clue.type == "COMPARE_COUNT" and len(clue.regions) == 2:
+            regions = [set(coords) for coords in clue.regions]
+            for coord, card in self.cards.items():
+                membership = tuple(index for index, region in enumerate(regions) if coord in region)
+                card.set_highlighted(bool(membership), membership)
+        else:
+            targets = set(clue.region)
+            for coord, card in self.cards.items():
+                card.set_highlighted(coord in targets)
+        self.mark_owner(clue.owner)
 
     def clear_highlight(self) -> None:
         for card in self.cards.values():

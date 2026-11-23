@@ -1,8 +1,7 @@
-# Griductive Solver GUI — Phase 1
+# Griductive Solver GUI
 
-Desktop GUI for Python 3.10+ and `PySide6>=6.6,<7`, running independently with
-frozen mock data. Phase 2 will connect TV3's GameEngine and LogicAgent through
-the existing six-method backend interface.
+Desktop GUI for Python 3.10+ and `PySide6>=6.6,<7`. The default
+`AgentBackend` runs TV3's `GameEngine` and `LogicAgent` for every game.
 
 ## Run
 
@@ -13,9 +12,14 @@ python -m pip install -r requirements.txt
 python -m src.gui.app
 ```
 
-TV5 owns repository requirements. The local `develop` already includes
-`PySide6>=6.6,<7`; GUI work preserves that file exactly. No pytest-qt dependency
-is needed for the retained smoke tool.
+The app opens to the main menu. To launch directly into a puzzle:
+
+```bash
+python -m src.gui.app --real-puzzle data/puzzles/3x3/puzzle_3x3_01.json
+```
+
+Load, New Game and direct launch all use the same serialized worker. The GUI
+smoke tool uses PySide6 and requires no pytest-qt dependency.
 
 ## Structure and backend boundary
 
@@ -24,8 +28,7 @@ src/gui/
   app.py, __main__.py   application entry points
   main_window.py       navigation, menus, dialogs, shortcuts
   core/                public models, GameBackend, worker controller, settings
-  mock/                frozen backend, entailment substitute, roster, factory
-    puzzles/           standard-schema 3x3, 4x4, 5x5 GUI fixtures
+  mock/                seeded puzzle generator, character roster and Phase 1 fixtures
   services/            puzzle loader, faces, resources, trace/PNG export, logs
   theme/               Light/Dark/System palette and stylesheet
   pages/               Menu, Select, Game, Help, Settings, About
@@ -39,7 +42,7 @@ alone calls the backend, using one serialized worker. Widgets stay on the GUI
 thread; busy commands are ignored and a delayed overlay indicates pending work.
 Mutations use an isolated deepcopy, committed only when their result is current.
 Exceptions, cancellation and the 30-second timeout retain the previous session.
-Phase 2 adapters must support deepcopy of their session data.
+Adapters must support deepcopy of their session data.
 
 Inject `MainWindow(backend=adapter)` or `GriductiveApp(backend=adapter)` after
 creating QApplication. Preserve these signatures in `core/backend.py`:
@@ -53,16 +56,19 @@ hint() -> HintResult
 auto_solve_step() -> StepResult | None
 ```
 
-Rejections return `NOT_PROVABLE` or `CONTRADICTED` without revealing private data;
-inconsistent knowledge returns `INCONSISTENT`. Hint reveals no verdict. Each
-Auto Solve step reveals one proved card; terminal state is `SOLVED` or
-`INCONSISTENT`. Custom games also pass standard JSON through an injected
-adapter's `load`, keeping that adapter in use.
+Rejections return `NOT_PROVABLE` or `CONTRADICTED` and leave the board
+unchanged. Hint identifies a provable cell and its public supporting clues.
+Each Auto Solve step reveals one proved card and stops when the board is solved
+or no further verdict can be proved. If a newly revealed clue makes the public
+knowledge inconsistent, the snapshot keeps that card and clue visible and marks
+the game `INCONSISTENT`. Auto Solve stops and the GUI shows an error banner.
+Restart restores the initial state. Custom games pass generated JSON to the
+same adapter's `load`.
 
 ## Puzzle JSON
 
-The loader accepts one format: `puzzle_id`, integer `size` (2–7), and exactly
-N² `cells` with unique grid coordinates. Each cell contains `coord`, `name`,
+The engine accepts UTF-8 JSON with an optional BOM, `puzzle_id`, an integer `size` of 3, 4 or
+5, and exactly N² `cells` in row-major order. Each cell contains `coord`, `name`,
 `role`, `secret_role` (`CRIMINAL`/`INNOCENT`), boolean
 `is_revealed_initially`, and one `clue`:
 
@@ -82,51 +88,45 @@ N² `cells` with unique grid coordinates. Each cell contains `coord`, `name`,
 }
 ```
 
-Parameters follow the existing TV5 draft in `docs/tv5_td_qa.md`:
+Clue parameters follow the [shared puzzle schema](../../docs/context/puzzle_schema.md).
 
 | Type | Parameters |
 | --- | --- |
 | FACT | `target: "B2"`, `status: "INNOCENT"` |
 | SAME / DIFFERENT | `targets: ["A1", "C3"]` |
 | EXACTLY / AT_LEAST / AT_MOST | integer `count`, `region_type`, `region_value` |
+| PARITY | `region_type`, `region_value`, `parity` |
+| COMPARE_COUNT | `region_1`, `op`, `region_2` |
 
 Regions are `ROW` (1-based row), `COL` (column letter), `NEIGHBORS` (center
 coordinate, eight surrounding cells excluding the center), or `EXPLICIT`
 (coordinate list). Counts must lie within 0..region size. `role` becomes
-`CellView.profession`; `description` becomes `ClueView.text`. Internal clue
-parameters are normalized for the frozen mock backend. Unknown clue types can
-be displayed, but the mock ignores them for inference.
+`CellView.profession`; `description` becomes `ClueView.text`.
 
-Only initially revealed cells expose their lowercase verdict and owned clue in
-KB₀. Hidden public cells have `status="hidden"`, `clue=None`; secret roles and
-unrevealed clues remain private. Loads validate completely before replacing the
-session, support UTF-8/BOM, and never generate fallback secret answers.
-Optional GUI fixture metadata is `face`, plus root `seed` and `difficulty`.
-The factory serializes one clue per cell using this same format:
+Initially revealed cells expose their lowercase verdict and clue. A hidden
+public cell has `status="hidden"` and `clue=None`. The worker replaces the
+current session after the backend validates the new puzzle.
+Use optional `face` to set a portrait by manifest ID. Missing IDs default to
+the cell's position. The portrait repository displays initials for IDs whose
+image is unavailable.
 
-```bash
-python -m src.gui.tools.make_mock_puzzles --seed 42
-```
-
-The shared specification is [docs/context/puzzle_schema.md](../../docs/context/puzzle_schema.md).
-Official JSON samples are available in `data/puzzles/3x3/` and `4x4/`;
-GUI acceptance of those samples remains a separate check from GUI fixtures.
-Section 6 defines the Phase 2 `PARITY` and `COMPARE_COUNT` contracts, including
-overlapping-region highlights. The Phase 1 mock loader and inference do not
-implement these extensions; Phase 2 integration must add that support.
+The Load dialog starts in `data/puzzles/` in a source checkout. Use the official
+`3x3/`, `4x4/`, `5x5/` and `extensions/` files for desktop acceptance.
 
 ## Screens and controls
 
 Menu, puzzle selection, Settings, Light/Dark/System themes, Avatars, Help,
 About, pause and result dialogs are retained. Presets cover 3×3/4×4/5×5;
-custom 2–7 boards remain available. QSettings persists local preferences and
+custom games use the same sizes with a seed and difficulty. QSettings persists local preferences and
 best times. Reduced motion disables nonessential animation.
 
 Click a card, or focus it with arrows and press Enter/Space, to open its
 popover. C/I selects a verdict. Selecting a public clue highlights its exact
-region and owner. Clue previews sit below the name/profession; very small cards
+region and owner. For `COMPARE_COUNT`, a solid border marks the left region
+and a dashed border marks the right region. Cards in both regions show both
+borders. Clue previews sit below the name/profession. Very small cards
 keep full clue details in the tooltip/popover when a preview cannot fit. Hidden, criminal and innocent cards have distinct states.
-Auto Solve uses a fixed 250 ms interval without overlapping requests. Navigation
+Auto Solve defaults to a 250 ms interval and serializes requests. Navigation
 and dialogs pause the session; returning does not silently restart Auto Solve.
 
 | Shortcut | Action |
@@ -149,7 +149,8 @@ QT_QPA_PLATFORM=offscreen python -m src.gui.tools.smoke_gui
 QT_QPA_PLATFORM=offscreen python -m src.gui.tools.capture_all_screenshots
 ```
 
-The smoke tool checks navigation and standard-fixture loading on 3×3/4×4/5×5.
+The smoke tool exercises navigation, all 16 official core and extension puzzles,
+manual verdicts, Hint, Auto Solve, Restart, failed Load, presets and custom games.
 The separate media tool exports report PNGs at twice logical resolution,
 including themes, boards, card states and clue highlighting. Runtime captures
 use `screenshots/`; rotating logs use `logs/gui.log`. Trace export writes public
@@ -165,8 +166,3 @@ python -m src.gui.tools.slice_faces \
   --input src/gui/assets/faces/source/faces_sheet.jpg \
   --mode auto --remove-bg --size 256 --expected 56
 ```
-
-`mock_backend.py`, `mock_entailment.py` and `puzzle_factory.py` are frozen for
-Phase 1 after schema adaptation and removal of unused code. The existing mock
-inference is a temporary demo substitute; TV3's engine/agent replaces it in
-Phase 2. No inference algorithm was added during this cleanup.

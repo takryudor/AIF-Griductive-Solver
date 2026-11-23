@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QKeyEvent, QPaintEvent, QPainter
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QSpinBox, QVBoxLayout, QWidget)
+from src.gui.core.settings_store import BOUNDS
 from src.gui.core.strings import UI
 from src.gui.theme.theme import THEME
 
@@ -62,7 +63,7 @@ class PauseMenu(QWidget):
         row = QHBoxLayout()
         row.addWidget(QLabel(UI.grid_size, self.panel))
         self.size_spin = QSpinBox(self.panel)
-        self.size_spin.setRange(2, 7)
+        self.size_spin.setRange(*BOUNDS["default_size"])
         self.size_spin.setValue(3)
         row.addWidget(self.size_spin)
         change = QPushButton(UI.change_size, self.panel)

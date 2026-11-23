@@ -163,3 +163,79 @@ def test_empty_extension_region_is_valid_but_odd_parity_is_inconsistent() -> Non
     agent = LogicAgent(GameEngine(Board(puzzle)))
     with pytest.raises(ValueError, match="INCONSISTENT"):
         agent.hint()
+
+
+@pytest.mark.parametrize("coord", ["A2", "B1"], ids=["first-reveal", "last-reveal"])
+@pytest.mark.parametrize("manual", [False, True], ids=["auto", "manual"])
+def test_gui_adapter_preserves_reveal_on_inconsistency(tmp_path: Path, coord: str, manual: bool) -> None:
+    data = json.loads(PUZZLE.read_text(encoding="utf-8"))
+    cell = next(cell for cell in data["cells"] if cell["coord"] == coord)
+    opposite = "INNOCENT" if cell["secret_role"] == "CRIMINAL" else "CRIMINAL"
+    cell["clue"].update(type="FACT", params={"target": coord, "status": opposite},
+                        description=f"{coord} is {opposite}.")
+    path = tmp_path / "contradiction.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    backend = AgentBackend(path)
+    initial = backend.get_public_state()
+    while True:
+        hint = backend.hint()
+        assert hint.coord is not None
+        if hint.coord == coord:
+            break
+        assert backend.auto_solve_step() is not None
+        assert backend.get_public_state().terminal is None
+
+    if manual:
+        result = backend.apply_verdict(coord, cell["secret_role"].lower())
+        assert result.outcome == "INCONSISTENT"
+    else:
+        result = backend.auto_solve_step()
+        assert result is not None
+    assert result.coord == coord
+    assert result.newly_revealed is not None
+    assert result.newly_revealed.id == cell["clue"]["id"]
+
+    state = backend.get_public_state()
+    assert state.terminal == "INCONSISTENT"
+    assert (state.solved_count == state.total) == (coord == "B1")
+    revealed = next(cell for cell in state.cells if cell.coord == coord)
+    assert revealed.clue == result.newly_revealed
+    assert revealed.status == cell["secret_role"].lower()
+    assert backend.auto_solve_step() is None
+    assert backend.hint().reason == "INCONSISTENT"
+    assert backend.get_public_state() == state
+
+    if not manual:
+        assert backend.restart() == initial
+    backend.load(PUZZLE)
+    assert backend.get_public_state() == initial
+    for _ in range(initial.total - initial.solved_count):
+        assert backend.auto_solve_step() is not None
+    assert backend.get_public_state().terminal == "SOLVED"
+
+
+def test_gui_adapter_preserves_generated_faces_without_revealing_private_data(tmp_path: Path) -> None:
+    from src.gui.mock.puzzle_factory import generate
+
+    data = generate(3, 42, "easy").to_dict()
+    path = tmp_path / "generated.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    backend = AgentBackend(path)
+    state = backend.get_public_state()
+    expected_faces = {cell["coord"]: cell["face"] for cell in data["cells"]}
+    assert expected_faces["A1"] == "face_02"
+    assert {cell.coord: cell.face_id for cell in state.cells} == expected_faces
+
+    assert backend.agent is not None
+    engine_snapshot = backend.agent.engine.get_public_state()
+    assert all("secret_role" not in cell for cell in engine_snapshot["cells"])
+    hidden = [cell for cell in engine_snapshot["cells"] if not cell["is_revealed"]]
+    assert hidden
+    assert all(cell["clue"] is None and cell["verdict"] is None for cell in hidden)
+    assert all(cell["face"] == expected_faces[cell["coord"]] for cell in hidden)
+    assert all(cell.clue is None and not cell.support for cell in state.cells if cell.status == "hidden")
+
+    assert backend.auto_solve_step() is not None
+    assert backend.restart() == state
+    assert backend.load(PUZZLE).cells[0].face_id == "face_01"

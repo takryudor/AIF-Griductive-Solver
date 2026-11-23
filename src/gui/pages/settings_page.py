@@ -4,7 +4,7 @@ import os
 from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QScrollArea, QSpinBox, QVBoxLayout, QWidget
 from .common import AppPage, make_button, make_label, panel
-from ..core.settings_store import SettingsStore
+from ..core.settings_store import BOUNDS, SettingsStore
 from ..core.strings import UI
 
 class SettingsPanel(QWidget):
@@ -38,13 +38,12 @@ class SettingsPanel(QWidget):
         self._check("tooltips", UI.tooltips)
         self._check("confirm_before_verdict", UI.confirm_before)
         self._check("presentation_default", UI.presentation_default)
-        self._spin("default_size", UI.default_size, 2, 7, 1)
+        self._spin("default_size", UI.default_size, *BOUNDS["default_size"], step=1)
         self._choice("default_difficulty", UI.default_difficulty, ("easy", "medium", "hard"))
         self._choice("theme", UI.theme, ("system", "light", "dark"))
         if os.environ.get("GRIDUCTIVE_DEV") == "1":
             self.form.addRow(make_label(UI.developer, "sectionTitle"))
             self._spin("latency_ms", UI.latency, 0, 30000, 100)
-            self._check("show_forced_cells", "Show forced cells")
 
     def _spin(self, key: str, title: str, low: int, high: int, step: int) -> None:
         widget = QSpinBox()

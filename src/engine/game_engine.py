@@ -23,7 +23,7 @@ class GameEngine:
         self._initial_revealed = {coord for coord in board.get_all_coords() if board._cells[coord].is_revealed}
 
     def get_public_state(self) -> dict[str, Any]:
-        """Trả về tri thức công khai hiện tại (chỉ gồm các thẻ đã mở & manh mối đã hé lộ)."""
+        """Trả về metadata hiển thị của mọi ô và tri thức của các thẻ đã mở."""
         cells = []
         for coord in self._board.get_all_coords():
             cell = self._board._cells[coord]
@@ -31,6 +31,7 @@ class GameEngine:
                 "coord": coord,
                 "name": cell.name,
                 "role": cell.role,
+                "face": cell.face,
                 "is_revealed": cell.is_revealed,
                 "verdict": cell.secret_role if cell.is_revealed else None,
                 "clue": deepcopy(cell.clue) if cell.is_revealed else None,

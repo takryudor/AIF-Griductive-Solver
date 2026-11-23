@@ -29,10 +29,18 @@ class _ClueRow(QWidget):
         self.body.setWordWrap(True)
         self.body.setStyleSheet("font-size:11px;")
         layout.addWidget(self.body)
+        if clue.type == "COMPARE_COUNT" and len(clue.regions) == 2:
+            legend = QHBoxLayout()
+            for label, color in zip(("Left region", "Right region"), THEME.compare_colors):
+                marker = QLabel(label, self)
+                marker.setStyleSheet(f"color:{color};font-weight:700;font-size:10px;")
+                legend.addWidget(marker)
+            legend.addStretch()
+            layout.addLayout(legend)
 
 
 class CluePanel(QFrame):
-    """Display clues as supplied; type strings never control behavior."""
+    """Display public clues and the legend for comparison regions."""
     clue_selected = Signal(object)
     cleared = Signal()
 
@@ -67,8 +75,8 @@ class CluePanel(QFrame):
         self.list_widget.itemActivated.connect(self._item_activated)
         layout.addWidget(self.list_widget, 1)
 
-    def render_clues(self, clues: list[ClueView]) -> None:
-        if list(self._clues.values()) == clues:
+    def render_clues(self, clues: list[ClueView], *, force: bool = False) -> None:
+        if not force and list(self._clues.values()) == clues:
             return
         new_ids = {clue.id for clue in clues} - set(self._clues)
         previous = self.selected_id
@@ -142,7 +150,7 @@ class CluePanel(QFrame):
             f"QListWidget::item:selected {{background:{THEME.background};color:{THEME.text};}}"
         )
         # Rebuild all rows so chip / owner colors update
-        self.render_clues(list(self._clues.values()))
+        self.render_clues(list(self._clues.values()), force=True)
 
     def _item_activated(self, item: QListWidgetItem) -> None:
         self.activate_clue(item.data(Qt.ItemDataRole.UserRole))
