@@ -115,3 +115,18 @@ def test_unknown_heuristic_is_rejected():
     import pytest
     with pytest.raises(ValueError):
         DPLLSolver("unknown")
+
+
+def test_dlis_without_candidates():
+    solver = DPLLSolver("dlis")
+    assert solver.select_dlis([], {}) is None
+    assert solver.select_dlis([[1, -2]], {1: False, 2: True}) is None
+    assert solver.solve([], 2).status == "SAT"
+    assert solver.solve([[]], 2).status == "UNSAT"
+
+
+def test_no_candidates_does_not_accept_unsatisfied_formula():
+    from src.solver.dpll import DPLLMetrics
+    solver = DPLLSolver("dlis")
+    assert solver._dpll([[1, 2]], {1: False, 2: False}, DPLLMetrics()) is None
+    assert solver._dpll([[1, 2]], {1: True, 2: False}, DPLLMetrics()) == {1: True, 2: False}
