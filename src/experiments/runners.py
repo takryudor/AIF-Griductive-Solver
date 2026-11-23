@@ -10,11 +10,33 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any, Callable
 
+from src.agent import LogicAgent
 from src.engine import Board, GameEngine
 from src.logic import CNFEncoder, VarManager
 from src.solver import DPLLSolver, SolveResult
 
 STATUSES = {"SOLVED", "AMBIGUOUS", "INCONSISTENT", "UNSUPPORTED", "ERROR", "TIMEOUT"}
+
+
+class _PublicEngineProxy:
+    """Expose only GameEngine's public methods to enforce zero-knowledge inference."""
+
+    __slots__ = ("_engine",)
+
+    def __init__(self, engine: GameEngine) -> None:
+        self._engine = engine
+
+    def get_public_state(self) -> dict[str, Any]:
+        return self._engine.get_public_state()
+
+    def apply_proved_verdict(self, coord: str, verdict: str) -> dict[str, Any]:
+        return self._engine.apply_proved_verdict(coord, verdict)
+
+    def is_solved(self) -> bool:
+        return self._engine.is_solved()
+
+    def restart(self) -> None:
+        self._engine.restart()
 
 
 @dataclass
@@ -174,3 +196,42 @@ def reference_core(context: BenchmarkContext) -> str:
             break
         else:
             return "AMBIGUOUS"
+
+
+def logic_agent(context: BenchmarkContext) -> str:
+    """Measure TV3's real LogicAgent through public knowledge and context.solver."""
+    board = Board(context.document)
+    engine = GameEngine(board)
+    public_engine = _PublicEngineProxy(engine)
+    agent = LogicAgent(public_engine, solver=context.solver)
+    context.observe_state(public_engine.get_public_state())
+
+    original_knowledge = agent._knowledge
+
+    def observed_knowledge(
+        state: dict[str, Any] | None = None,
+        clues: list[dict[str, Any]] | None = None,
+        include_verdicts: bool = True,
+    ) -> list[list[int]]:
+        formula = original_knowledge(state, clues, include_verdicts)
+        # Subset KBs from _support() and full audits must not overwrite public KB counts.
+        if clues is None and include_verdicts:
+            context.observe_kb(formula, **agent.vars.stats())
+        return formula
+
+    agent._knowledge = observed_knowledge  # type: ignore[method-assign]
+
+    while True:
+        try:
+            result = agent.step()
+        except ValueError as exc:
+            if str(exc) == "INCONSISTENT public knowledge":
+                return "INCONSISTENT"
+            raise
+        status = result["status"]
+        if status == "PROVED":
+            context.observe_state(public_engine.get_public_state())
+            continue
+        if status in ("SOLVED", "AMBIGUOUS"):
+            return status
+        raise ValueError(f"Unexpected LogicAgent step status: {status}")

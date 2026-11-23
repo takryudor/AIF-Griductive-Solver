@@ -21,17 +21,20 @@ python -m src.experiments.benchmark --dataset data/puzzles/5x5 --output /tmp/gri
 # Chỉ xuất bảng, không cần import matplotlib
 python -m src.experiments.benchmark --no-plots
 
-# Chạy adapter khi nhóm đã triển khai LogicAgent
-python -m src.experiments.benchmark --runner my_package.benchmark_adapter:run --output /tmp/griductive-agent
+# Chạy adapter với LogicAgent thật của TV3 (core + extensions)
+python -m src.experiments.benchmark --runner logic-agent --output reports/benchmark/logic-agent --repeats 3 --timeout 10
+
+# Hoặc truyền theo dạng module:function
+python -m src.experiments.benchmark --runner src.experiments.runners:logic_agent --output reports/benchmark/logic-agent --repeats 3 --timeout 10
 ```
 
 `--repeats` phải từ 1 trở lên; `--timeout` là số giây dương, hữu hạn. Timeout tính cả thời gian khởi động worker. Thư mục output phải nằm ngoài dataset để các file manifest sinh ra không bị quét như puzzle trong lần chạy sau.
 
 ## Runner và trạng thái kết quả
 
-Runner mặc định **`reference-core`** là vòng lặp tham chiếu của phần thực nghiệm, dùng `Board`, `GameEngine`, `CNFEncoder`, `VarManager` và DPLL hiện có. Nó chỉ xây KB từ public state, kiểm tra tính nhất quán, duyệt ô chưa mở theo row-major và chứng minh bằng truy vấn phủ định UNSAT trước khi mở thẻ. KB được kiểm tra lại sau mỗi lần mở, kể cả thẻ cuối.
+Runner mặc định **`reference-core`** là vòng lặp tham chiếu tối giản chỉ hỗ trợ 6 core clues, dùng `Board`, `GameEngine`, `CNFEncoder`, `VarManager` và DPLL hiện có. Nó chỉ xây KB từ public state, kiểm tra tính nhất quán, duyệt ô chưa mở theo row-major và chứng minh bằng truy vấn phủ định UNSAT trước khi mở thẻ. KB được kiểm tra lại sau mỗi lần mở, kể cả thẻ cuối. Puzzle chứa `PARITY` hoặc `COMPARE_COUNT` được ghi `UNSUPPORTED` ở `reference-core` (không dùng GUI mock hoặc oracle vét cạn thay thế).
 
-Runner này **chưa phải LogicAgent của TV3**. Puzzle chứa `PARITY` hoặc `COMPARE_COUNT` được ghi `UNSUPPORTED` ngay cả khi extension đang ở thẻ úp. Không dùng GUI mock hoặc oracle vét cạn để thay thế các module chưa hỗ trợ. Khi tích hợp xong cần chạy lại bằng adapter của LogicAgent để có số liệu của agent thật.
+Runner **`logic-agent`** (`src.experiments.runners:logic_agent`) bọc `GameEngine` qua proxy chỉ công khai 4 phương thức đọc/mở thẻ (`_PublicEngineProxy`) để cưỡng chế Zero-Knowledge, inject `context.solver` vào `LogicAgent` thật của TV3, và đo cả 13 core puzzles, 3 extension puzzles lẫn 2 edge cases. So với `reference-core`, `logic-agent` có số lượt gọi SAT lớn hơn vì mỗi `LogicAgent.step()` thực hiện thêm truy vấn rút gọn tập manh mối hỗ trợ (`_support`) và xác minh lại trước khi mở thẻ (`_prove`). Không trộn hoặc ghi đè kết quả `reference-core` ở `reports/benchmark/` khi chạy `logic-agent`; luôn xuất ra thư mục riêng như `reports/benchmark/logic-agent/`.
 
 | Status | Ý nghĩa |
 | --- | --- |
@@ -72,9 +75,16 @@ Mặc định lưu tại `reports/benchmark/` (được gitignore):
 
 - `benchmark_results.csv`: mỗi puzzle/lần lặp một dòng, gồm toàn bộ metrics và nguyên nhân lỗi.
 - `benchmark_results.md`: tổng hợp theo runner/dataset/kích thước, bảng chi tiết, ảnh biểu đồ.
-- `img/runtime_by_size.png`: runtime trung bình theo kích thước, kèm SD và số trial thành công.
-- `img/propagations_vs_backtracks.png`: phân bố propagations/backtracks theo từng trial thành công.
+- `img/runtime_by_size.png`: biểu đồ 2 panel tách riêng nhóm `core` và `extensions`, hiển thị mean runtime (tách phần DPLL solver vs encoding/Python overhead), chấm phân bố từng puzzle (trung bình theo bài, không đè repeats) và mean SAT calls.
+- `img/propagations_vs_backtracks.png`: biểu đồ 2 panel (`Propagations vs decisions` và `Propagations vs backtracks` dùng trục `symlog` khi có outlier), mỗi điểm đại diện cho 1 puzzle duy nhất kèm nhãn các bài tiêu biểu.
 - `manifest.json`: cấu hình, phiên bản Python/matplotlib, hệ điều hành, git commit/trạng thái dirty và SHA-256 các source module liên quan. SHA-256 từng puzzle nằm trong CSV.
+
+Có thể vẽ lại biểu đồ từ CSV có sẵn hoặc tạo ảnh so sánh đa runner (`compare_runners.png`) mà không cần chạy lại benchmark:
+
+```bash
+python -m src.experiments.reporting --replot reports/benchmark/logic-agent/benchmark_results.csv --output reports/benchmark/logic-agent/img
+python -m src.experiments.reporting --compare reports/benchmark/benchmark_results.csv reports/benchmark/logic-agent/benchmark_results.csv --output reports/benchmark/compare_runners.png
+```
 
 Bảng được cập nhật sau từng trial bằng thay thế file tạm; các dòng đã hoàn thành vẫn còn nếu lần đo sau bị gián đoạn. Checkpoint của worker cũng dùng thay thế nguyên tử. Chạy lại cùng output sẽ thay các kết quả cũ và xóa hai ảnh cũ do benchmark sinh ra để tránh đọc nhầm đồ thị.
 
@@ -92,7 +102,7 @@ Adapter là hàm import được với chữ ký `run(context: BenchmarkContext)
 4. Với mỗi public KB, gọi `context.observe_kb(formula, primary_vars=..., aux_vars=...)` trước các SAT calls.
 5. Trả `SOLVED`, `AMBIGUOUS` hoặc `INCONSISTENT`. Báo thiếu capability bằng `UnsupportedPuzzleError`; lỗi khác để raise bình thường. Không gọi uniqueness/hint phụ ngoài vòng lặp đo, trừ khi ghi rõ đó là một runner khác.
 
-Framework kiểm tra các metrics bắt buộc, số SAT calls hoàn thành và số thẻ khi báo SOLVED. Chữ ký khởi tạo LogicAgent chưa được chốt trong repo, nên chưa viết adapter dựa trên interface phỏng đoán hoặc tự động fallback sang runner tham chiếu.
+Framework kiểm tra các metrics bắt buộc, số SAT calls hoàn thành và số thẻ khi báo SOLVED. Runner `logic-agent` (`src.experiments.runners:logic_agent`) sử dụng trực tiếp interface `LogicAgent(engine, solver=context.solver)` của TV3.
 
 ## Kiểm thử
 
