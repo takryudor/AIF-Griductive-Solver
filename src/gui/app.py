@@ -13,13 +13,12 @@ class GriductiveApp(MainWindow):
 def main() -> int:
     configure_logging()
     args = list(sys.argv)
-    backend = None
+    puzzle_path = None
     if "--real-puzzle" in args:
         index = args.index("--real-puzzle")
         if index + 1 >= len(args):
             raise SystemExit("--real-puzzle requires a JSON path")
-        from src.agent.gui_backend import AgentBackend
-        backend = AgentBackend(args[index + 1])
+        puzzle_path = args[index + 1]
         del args[index:index + 2]
     application = QApplication.instance() or QApplication(args)
     application.setApplicationName("Griductive Solver")
@@ -35,8 +34,10 @@ def main() -> int:
         palette.setColor(role, QColor(value))
     application.setPalette(palette)
     install_exception_hook()
-    window = GriductiveApp(backend=backend)
+    window = GriductiveApp()
     window.show()
+    if puzzle_path is not None:
+        window.load_puzzle(puzzle_path)
     return application.exec()
 
 if __name__ == "__main__":

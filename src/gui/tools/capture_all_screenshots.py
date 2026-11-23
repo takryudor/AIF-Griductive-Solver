@@ -13,6 +13,8 @@ from ..main_window import MainWindow
 from ..services.screenshots import save_screenshot
 from ..theme.theme import THEME
 
+PUZZLES = Path(__file__).resolve().parents[3] / "data" / "puzzles"
+
 
 def wait_for(predicate, timeout: float = 10) -> None:
     deadline = time.monotonic() + timeout
@@ -53,8 +55,16 @@ def run_theme_screenshots(window: MainWindow, theme: str) -> None:
     capture(window, f"settings-{theme}")
 
     # 4. Game 3x3 mid-game
-    window._start_new(3, "42", "easy")
-    wait_for(lambda: window.controller.state is not None and not window.controller.busy)
+    window.load_puzzle(PUZZLES / "3x3" / "puzzle_3x3_01.json")
+    wait_for(lambda: not window.controller.busy)
+    assert window.controller.state.puzzle_name == "puzzle_3x3_01"
+    for coord, verdict, outcome in (("B1", "criminal", "NOT_PROVABLE"),
+                                    ("A2", "innocent", "CONTRADICTED")):
+        assert window.controller.apply_verdict(coord, verdict)
+        wait_for(lambda: not window.controller.busy)
+        assert window.game.banner.outcome == outcome
+        capture(window, f"{outcome.lower().replace('_', '-')}-{theme}")
+
     # Take one auto step to prove a card
     window.controller.step()
     wait_for(lambda: not window.controller.busy)
@@ -98,7 +108,7 @@ def run_theme_screenshots(window: MainWindow, theme: str) -> None:
 
     # Required report boards, with a public clue region highlighted.
     for size in (4, 5):
-        window._start_new(size, "42", "easy")
+        window.load_puzzle(PUZZLES / f"{size}x{size}" / f"puzzle_{size}x{size}_01.json")
         wait_for(lambda: not window.controller.busy)
         assert window.controller.state.size == size
         capture(window, f"game-{size}x{size}-{theme}")
@@ -108,21 +118,27 @@ def run_theme_screenshots(window: MainWindow, theme: str) -> None:
         assert window.game.board.has_highlight
         capture(window, f"highlight-{size}x{size}-{theme}")
 
-    # 7. Game 7x7 mid-game
-    window._start_new(7, "777", "medium")
-    wait_for(lambda: window.controller.state is not None and not window.controller.busy)
-    # Advance 2 steps
-    window.controller.step()
+    # Comparison clue with an overlap and a two-color legend.
+    window.load_puzzle(PUZZLES / "extensions" / "puzzle_ext_compare_3x3_01.json")
     wait_for(lambda: not window.controller.busy)
-    window.controller.step()
-    wait_for(lambda: not window.controller.busy)
-    QTest.qWait(50)
-    capture(window, f"game-7x7-{theme}")
+    while True:
+        comparison = next((clue for clue in window.controller.state.revealed_clues
+                           if clue.type == "COMPARE_COUNT"
+                           and set(clue.regions[0]) & set(clue.regions[1])), None)
+        if comparison is not None:
+            break
+        assert window.controller.step()
+        wait_for(lambda: not window.controller.busy)
+        assert window.controller.state.terminal is None
+    window.game.clear_highlight()
+    window.game.clues.activate_clue(comparison.id)
+    capture(window, f"compare-count-overlap-{theme}")
 
-    # 8. Result dialog (SOLVED) on 2x2
-    window._start_new(2, "12", "easy")
-    wait_for(lambda: window.controller.state is not None and not window.controller.busy)
+    # Auto Solve and its result on the same official puzzle.
+    window.controller.set_delay(200)
     window.controller.toggle_auto()
+    assert window.controller.auto_timer.isActive()
+    capture(window, f"auto-solve-{theme}")
     wait_for(lambda: window.controller.state.terminal == "SOLVED", timeout=8)
     wait_for(lambda: window.result_dialog is not None and window.result_dialog.isVisible(), timeout=5)
     QTest.qWait(60)
@@ -178,7 +194,6 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="griductive-shots-") as folder:
         settings = SettingsStore(Path(folder) / "settings.ini")
         settings.set("reduced_motion", True)
-        settings.set("auto_delay", 50)
         window = MainWindow(settings=settings)
         window._confirm_discard = lambda: True
         window.resize(1280, 800)

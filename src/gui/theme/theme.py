@@ -31,6 +31,7 @@ class Theme:
     innocent_badge: str
     innocent_badge_text: str
     highlight: str
+    compare_colors: tuple[str, str]
     glow: str
     owner: str
     hint: str
@@ -112,6 +113,7 @@ LIGHT_THEME = Theme(
     innocent_badge="#1c5c83",
     innocent_badge_text="#ffffff",
     highlight="#f7872a",
+    compare_colors=("#165ea6", "#8b3196"),
     glow="#f9b857",
     owner="#7b3781",
     hint="#2ba8b5",
@@ -166,6 +168,7 @@ DARK_THEME = Theme(
     innocent_badge="#2ba8b5",
     innocent_badge_text="#060329",
     highlight="#fcd56b",
+    compare_colors=("#83c5ff", "#ed91f8"),
     glow="#f0c209",
     owner="#ee8095",
     hint="#46dccd",

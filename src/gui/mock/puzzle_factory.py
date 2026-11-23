@@ -39,8 +39,10 @@ class MockPuzzle:
         """Serialize one clue per cell using the standard TV5 puzzle structure."""
         clues = {clue.owner: clue for clue in self.clues}
         cells = []
-        for cell in self.characters:
-            clue = clues[cell.coord]
+        characters = {cell.coord: cell for cell in self.characters}
+        for coord in row_major_cells(self.size):
+            cell = characters[coord]
+            clue = clues[coord]
             if clue.type == "FACT":
                 params = {"target": clue.params["coord"], "status": clue.params["verdict"].upper()}
             elif clue.type in ("SAME", "DIFFERENT"):
@@ -294,7 +296,7 @@ def _generate_candidate(size: int, seed: int, difficulty: str) -> MockPuzzle | N
         return None
 
     return MockPuzzle(
-        name=f"Mock {size}x{size} · {difficulty.title()} · Seed {seed}",
+        name=f"Custom {size}x{size} · {difficulty.title()} · Seed {seed}",
         size=size,
         characters=characters,
         clues=tuple(clues),
