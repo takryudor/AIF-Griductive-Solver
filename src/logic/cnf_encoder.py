@@ -1,7 +1,10 @@
-"""CNF Encoder for Griductive Clues (Phase 1 - TV1: Dương Phan Minh Trí).
+"""CNF Encoder for Griductive Clues (TV1: Dương Phan Minh Trí).
 
 Phase 1: Hỗ trợ mã hóa tự động 6 mẫu manh mối cốt lõi (FACT, SAME, DIFFERENT,
 EXACTLY, AT_LEAST, AT_MOST) sang dạng chuẩn hội CNF (DIMACS).
+Phase 2: Bổ sung 2 manh mối mở rộng (PARITY qua chuỗi Tseitin XOR,
+COMPARE_COUNT qua mạng ngưỡng đơn phân) kèm kiểm tra giới hạn vùng và cơ chế
+báo cáo số biến, số mệnh đề.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ class CNFEncoder:
 
     def __init__(self, var_manager: VarManager) -> None:
         self.var_manager = var_manager
+        self._last_clauses: int = 0
 
     def encode_verdict(self, coord: str, is_criminal: bool) -> list[int]:
         """Mã hóa một phán đoán đã chứng minh thành unit clause.
@@ -153,21 +157,22 @@ class CNFEncoder:
         if parity not in ("EVEN", "ODD"):
             raise ValueError(f"PARITY requires parity='EVEN' or 'ODD', got {parity}")
 
-        if len(region_cells) > 8:
-            raise ValueError(f"PARITY region has {len(region_cells)} cells; maximum is 8")
+        norm_cells = [c.strip().upper() for c in region_cells]
+        if len(norm_cells) > 8:
+            raise ValueError(f"PARITY region has {len(norm_cells)} cells; maximum is 8")
 
-        if len(set(region_cells)) != len(region_cells):
+        if len(set(norm_cells)) != len(norm_cells):
             raise ValueError("PARITY region must not contain duplicate coordinates")
 
-        if len(region_cells) == 0:
+        if len(norm_cells) == 0:
             return [] if parity == "EVEN" else [[]]
 
-        if len(region_cells) == 1:
-            var = self.var_manager.get_var(region_cells[0])
+        if len(norm_cells) == 1:
+            var = self.var_manager.get_var(norm_cells[0])
             return [[var]] if parity == "ODD" else [[-var]]
 
         clauses: list[list[int]] = []
-        vars_in_region = [self.var_manager.get_var(c) for c in region_cells]
+        vars_in_region = [self.var_manager.get_var(c) for c in norm_cells]
         accumulator = vars_in_region[0]
         for v in vars_in_region[1:]:
             out_var = self.var_manager.allocate_aux_var()
@@ -196,18 +201,21 @@ class CNFEncoder:
         if op not in ("<", ">", "="):
             raise ValueError(f"COMPARE_COUNT op must be '<', '>', or '=', got {op}")
 
-        if len(left_cells) > 8:
-            raise ValueError(f"COMPARE_COUNT region_1 has {len(left_cells)} cells; maximum is 8")
-        if len(right_cells) > 8:
-            raise ValueError(f"COMPARE_COUNT region_2 has {len(right_cells)} cells; maximum is 8")
+        norm_left = [c.strip().upper() for c in left_cells]
+        norm_right = [c.strip().upper() for c in right_cells]
 
-        if len(set(left_cells)) != len(left_cells):
+        if len(norm_left) > 8:
+            raise ValueError(f"COMPARE_COUNT region_1 has {len(norm_left)} cells; maximum is 8")
+        if len(norm_right) > 8:
+            raise ValueError(f"COMPARE_COUNT region_2 has {len(norm_right)} cells; maximum is 8")
+
+        if len(set(norm_left)) != len(norm_left):
             raise ValueError("COMPARE_COUNT left region must not contain duplicate coordinates")
-        if len(set(right_cells)) != len(right_cells):
+        if len(set(norm_right)) != len(norm_right):
             raise ValueError("COMPARE_COUNT right region must not contain duplicate coordinates")
 
-        left_vars = [self.var_manager.get_var(c) for c in left_cells]
-        right_vars = [self.var_manager.get_var(c) for c in right_cells]
+        left_vars = [self.var_manager.get_var(c) for c in norm_left]
+        right_vars = [self.var_manager.get_var(c) for c in norm_right]
 
         left_thresholds, clauses_l = self._encode_thresholds(left_vars)
         right_thresholds, clauses_r = self._encode_thresholds(right_vars)
@@ -299,11 +307,12 @@ class CNFEncoder:
                 raise ValueError(
                     f"{clue_type} clue requires exactly 2 targets, got {targets}"
                 )
-            if targets[0] == targets[1]:
+            t1, t2 = str(targets[0]).strip().upper(), str(targets[1]).strip().upper()
+            if t1 == t2:
                 raise ValueError(f"{clue_type} clue targets must be distinct, got {targets}")
 
-            var1 = self.var_manager.get_var(targets[0])
-            var2 = self.var_manager.get_var(targets[1])
+            var1 = self.var_manager.get_var(t1)
+            var2 = self.var_manager.get_var(t2)
 
             if clue_type == "SAME":
                 # C1 <-> C2 == (-C1 v C2) ^ (C1 v -C2)
@@ -312,18 +321,29 @@ class CNFEncoder:
             return [[var1, var2], [-var1, -var2]]
 
         if clue_type in ("EXACTLY", "AT_LEAST", "AT_MOST", "NO"):
-            cells = region_cells if region_cells else params.get("targets", [])
-            unique_cells = list(dict.fromkeys(cells))
-            if not unique_cells:
+            if region_cells:
+                cells = region_cells
+            elif params.get("targets"):
+                cells = params["targets"]
+            else:
+                cells = resolve_region(
+                    self.var_manager.board_size, params, max_cells=8, allow_empty=True
+                )
+
+            norm_cells = [c.strip().upper() for c in cells]
+            if len(set(norm_cells)) != len(norm_cells):
+                raise ValueError(f"{clue_type} clue region must not contain duplicate coordinates")
+
+            if not norm_cells:
                 raise ValueError(f"{clue_type} clue requires non-empty region_cells")
 
-            var_ids = [self.var_manager.get_var(c) for c in unique_cells]
+            var_ids = [self.var_manager.get_var(c) for c in norm_cells]
 
             if clue_type == "NO":
                 return self.encode_at_most(var_ids, 0)
 
             count = params.get("count")
-            if count is None or not isinstance(count, int):
+            if count is None or not isinstance(count, int) or isinstance(count, bool):
                 raise ValueError(f"{clue_type} clue requires integer 'count' in params")
 
             if clue_type == "EXACTLY":
@@ -390,4 +410,26 @@ class CNFEncoder:
             unit_clause = self.encode_verdict(coord, is_criminal)
             kb.append(unit_clause)
 
+        self._last_clauses = len(kb)
         return kb
+
+    def stats(self, kb: list[list[int]] | None = None) -> dict[str, int]:
+        """Báo cáo số lượng biến chính, biến phụ trợ, tổng biến và số mệnh đề.
+
+        Args:
+            kb: Danh sách mệnh đề CNF tùy chọn. Nếu không truyền, sử dụng
+                số lượng mệnh đề được sinh ra từ lần gọi build_kb() gần nhất.
+
+        Returns:
+            Dict chứa primary_vars, aux_vars, total_vars và clauses.
+        """
+        base = self.var_manager.stats()
+        clauses_count = len(kb) if kb is not None else self._last_clauses
+        primary = base["primary_vars"]
+        aux = base["aux_vars"]
+        return {
+            "primary_vars": primary,
+            "aux_vars": aux,
+            "total_vars": primary + aux,
+            "clauses": clauses_count,
+        }

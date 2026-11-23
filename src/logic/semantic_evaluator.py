@@ -102,7 +102,9 @@ class DirectSemanticEvaluator:
                     f"{clue_type} clue requires exactly 2 targets, got {targets}"
                 )
 
-            t1, t2 = targets[0].strip().upper(), targets[1].strip().upper()
+            t1, t2 = str(targets[0]).strip().upper(), str(targets[1]).strip().upper()
+            if t1 == t2:
+                raise ValueError(f"{clue_type} clue targets must be distinct, got {targets}")
             if t1 not in norm_assign:
                 raise KeyError(f"Target '{targets[0]}' not found in assignment")
             if t2 not in norm_assign:
@@ -113,23 +115,38 @@ class DirectSemanticEvaluator:
             return norm_assign[t1] != norm_assign[t2]
 
         if clue_type in ("EXACTLY", "AT_LEAST", "AT_MOST", "NO"):
-            cells = region_cells if region_cells else params.get("targets", [])
-            unique_cells = list(dict.fromkeys(c.strip().upper() for c in cells))
-            if not unique_cells:
+            if region_cells:
+                cells = region_cells
+            elif params.get("targets"):
+                cells = params["targets"]
+            else:
+                board_size = _infer_board_size(norm_assign, params)
+                cells = resolve_region(board_size, params, max_cells=8, allow_empty=True)
+
+            norm_cells = [c.strip().upper() for c in cells]
+            if len(set(norm_cells)) != len(norm_cells):
+                raise ValueError(f"{clue_type} clue region must not contain duplicate coordinates")
+
+            if not norm_cells:
                 raise ValueError(f"{clue_type} clue requires non-empty region_cells")
 
-            for c in unique_cells:
+            for c in norm_cells:
                 if c not in norm_assign:
                     raise KeyError(f"Region cell '{c}' not found in assignment")
 
-            criminal_count = sum(1 for c in unique_cells if norm_assign[c])
+            criminal_count = sum(1 for c in norm_cells if norm_assign[c])
 
             if clue_type == "NO":
                 return criminal_count == 0
 
             count = params.get("count")
-            if count is None or not isinstance(count, int):
+            if count is None or not isinstance(count, int) or isinstance(count, bool):
                 raise ValueError(f"{clue_type} clue requires integer 'count' in params")
+
+            if not (0 <= count <= len(norm_cells)):
+                raise ValueError(
+                    f"{clue_type} count={count} out of valid range [0, {len(norm_cells)}]"
+                )
 
             if clue_type == "EXACTLY":
                 return criminal_count == count
@@ -147,6 +164,8 @@ class DirectSemanticEvaluator:
                 cells = [c.strip().upper() for c in region_cells]
                 if len(cells) > 8:
                     raise ValueError(f"PARITY region has {len(cells)} cells; maximum is 8")
+                if len(set(cells)) != len(cells):
+                    raise ValueError("PARITY region must not contain duplicate coordinates")
             else:
                 board_size = _infer_board_size(norm_assign, params)
                 cells = resolve_region(board_size, params, max_cells=8, allow_empty=True)

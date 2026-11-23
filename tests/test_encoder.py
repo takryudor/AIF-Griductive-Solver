@@ -112,14 +112,6 @@ class TestVarManager:
         assert vm.allocate_aux_var() == 10
 
 
-class TestCNFEncoder:
-    """Kiểm thử mã hóa CNF cho 6 manh mối cốt lõi, từ khóa NO và phán đoán."""
-
-
-class TestParityEncoding:
-    """Kiểm thử mã hóa CNF cho manh mối mở rộng PARITY."""
-
-
 class TestCompareCountEncoding:
     """Kiểm thử mã hóa CNF cho manh mối mở rộng COMPARE_COUNT."""
 
@@ -202,7 +194,11 @@ class TestCompareCountEncoding:
         with pytest.raises(ValueError, match="duplicate"):
             encoder.encode_compare_count(["A1", "A1"], "<", ["B1"])
         with pytest.raises(ValueError, match="duplicate"):
+            encoder.encode_compare_count(["A1", "a1"], "<", ["B1"])
+        with pytest.raises(ValueError, match="duplicate"):
             encoder.encode_compare_count(["A1"], "<", ["B1", "B1"])
+        with pytest.raises(ValueError, match="duplicate"):
+            encoder.encode_compare_count(["A1"], "<", ["B1", "b1"])
 
     def test_compare_count_clue_dispatch_and_alias_rejection(self) -> None:
         vm = VarManager(3)
@@ -232,6 +228,9 @@ class TestCompareCountEncoding:
         with pytest.raises(ValueError, match="region_1, op, and region_2"):
             encoder.encode_clue(bad_clue, [])
 
+
+class TestParityEncoding:
+    """Kiểm thử mã hóa CNF cho manh mối mở rộng PARITY."""
 
     def test_parity_empty_region(self) -> None:
         vm = VarManager(3)
@@ -286,7 +285,12 @@ class TestCompareCountEncoding:
             encoder.encode_parity(coords_9, "EVEN")
         with pytest.raises(ValueError, match="duplicate"):
             encoder.encode_parity(["A1", "A1"], "EVEN")
+        with pytest.raises(ValueError, match="duplicate"):
+            encoder.encode_parity(["A1", "a1"], "EVEN")
 
+
+class TestCNFEncoder:
+    """Kiểm thử mã hóa CNF cho 6 manh mối cốt lõi, từ khóa NO, phán đoán và helper stats."""
 
     @pytest.fixture
     def encoder(self) -> CNFEncoder:
@@ -424,6 +428,42 @@ class TestCompareCountEncoding:
             [-4],         # Verdict A2 INNOCENT
         ]
         assert kb == expected
+
+    def test_encoder_stats_helper(self, encoder: CNFEncoder) -> None:
+        revealed_clues = [
+            ({"type": "FACT", "params": {"target": "A1", "status": "CRIMINAL"}}, []),
+        ]
+        proved_verdicts = {"B1": False}
+        kb = encoder.build_kb(revealed_clues, proved_verdicts)
+        stats = encoder.stats()
+        assert stats["primary_vars"] == 9
+        assert stats["aux_vars"] == 0
+        assert stats["total_vars"] == 9
+        assert stats["clauses"] == 2
+
+        # Explicit kb override
+        custom_stats = encoder.stats([[1, 2], [-1], [3]])
+        assert custom_stats["clauses"] == 3
+
+    def test_encode_same_different_duplicate_targets(self, encoder: CNFEncoder) -> None:
+        with pytest.raises(ValueError, match="targets must be distinct"):
+            encoder.encode_clue({"type": "SAME", "params": {"targets": ["A1", "a1"]}}, [])
+        with pytest.raises(ValueError, match="targets must be distinct"):
+            encoder.encode_clue({"type": "DIFFERENT", "params": {"targets": ["B2", "B2"]}}, [])
+
+    def test_counting_clues_fallback_and_validation(self, encoder: CNFEncoder) -> None:
+        # Fallback to region resolution
+        clue = {"type": "EXACTLY", "params": {"region_type": "ROW", "region_value": 1, "count": 1}}
+        clauses = encoder.encode_clue(clue, [])
+        assert len(clauses) > 0  # 3 cells in row 1
+
+        # Reject boolean as count
+        with pytest.raises(ValueError, match="requires integer 'count'"):
+            encoder.encode_clue({"type": "AT_LEAST", "params": {"targets": ["A1", "B1"], "count": True}}, [])
+
+        # Reject duplicate cells in region
+        with pytest.raises(ValueError, match="duplicate"):
+            encoder.encode_clue({"type": "AT_LEAST", "params": {"targets": ["A1", "A1"], "count": 1}}, [])
 
 
 class TestDirectSemanticEvaluator:
@@ -578,6 +618,37 @@ class TestDirectSemanticEvaluator:
             }
         }
         assert evaluator.evaluate(clue_cmp_row, [], assign_3x3) is True
+
+    def test_semantic_evaluator_validation_edge_cases(self, evaluator: DirectSemanticEvaluator) -> None:
+        assign = {"A1": True, "B1": False, "C1": True}
+
+        # 1. SAME/DIFFERENT normalized duplicate targets
+        with pytest.raises(ValueError, match="targets must be distinct"):
+            evaluator.evaluate({"type": "SAME", "params": {"targets": ["A1", "a1"]}}, [], assign)
+        with pytest.raises(ValueError, match="targets must be distinct"):
+            evaluator.evaluate({"type": "DIFFERENT", "params": {"targets": ["B1", "B1"]}}, [], assign)
+
+        # 2. EXACTLY/AT_LEAST/AT_MOST: boolean count rejection
+        with pytest.raises(ValueError, match="requires integer 'count'"):
+            evaluator.evaluate({"type": "EXACTLY", "params": {"targets": ["A1", "B1"], "count": True}}, [], assign)
+
+        # 3. EXACTLY/AT_LEAST/AT_MOST: count out of bounds
+        with pytest.raises(ValueError, match="out of valid range"):
+            evaluator.evaluate({"type": "EXACTLY", "params": {"targets": ["A1", "B1"], "count": -1}}, [], assign)
+        with pytest.raises(ValueError, match="out of valid range"):
+            evaluator.evaluate({"type": "AT_LEAST", "params": {"targets": ["A1", "B1"], "count": 3}}, [], assign)
+
+        # 4. EXACTLY/AT_LEAST/AT_MOST: duplicate cells in region
+        with pytest.raises(ValueError, match="duplicate"):
+            evaluator.evaluate({"type": "AT_MOST", "params": {"targets": ["A1", "A1"], "count": 1}}, [], assign)
+
+        # 5. EXACTLY/AT_LEAST/AT_MOST: fallback to resolve_region
+        clue_row = {"type": "EXACTLY", "params": {"region_type": "ROW", "region_value": 1, "count": 2}}
+        assert evaluator.evaluate(clue_row, [], assign) is True
+
+        # 6. PARITY: duplicate cells when passing region_cells
+        with pytest.raises(ValueError, match="duplicate"):
+            evaluator.evaluate({"type": "PARITY", "params": {"parity": "EVEN"}}, ["A1", "A1"], assign)
 
 
 
