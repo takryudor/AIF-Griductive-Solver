@@ -445,6 +445,22 @@ class TestCNFEncoder:
         custom_stats = encoder.stats([[1, 2], [-1], [3]])
         assert custom_stats["clauses"] == 3
 
+        # PARITY with auxiliary variables
+        parity_kb = encoder.build_kb(
+            [({"type": "PARITY", "params": {"region_type": "ROW", "region_value": 1, "parity": "EVEN"}}, [])],
+            {},
+        )
+        parity_stats = encoder.stats()
+        assert parity_stats["primary_vars"] == 9
+        assert parity_stats["aux_vars"] == 2
+        assert parity_stats["total_vars"] == 11
+        assert parity_stats["clauses"] == len(parity_kb)
+
+        # Failed build_kb resets previous clause count instead of leaking stale stats
+        with pytest.raises(ValueError):
+            encoder.build_kb([({"type": "INVALID_CLUE", "params": {}}, [])], {})
+        assert encoder.stats()["clauses"] == 0
+
     def test_encode_same_different_duplicate_targets(self, encoder: CNFEncoder) -> None:
         with pytest.raises(ValueError, match="targets must be distinct"):
             encoder.encode_clue({"type": "SAME", "params": {"targets": ["A1", "a1"]}}, [])
@@ -456,6 +472,18 @@ class TestCNFEncoder:
         clue = {"type": "EXACTLY", "params": {"region_type": "ROW", "region_value": 1, "count": 1}}
         clauses = encoder.encode_clue(clue, [])
         assert len(clauses) > 0  # 3 cells in row 1
+
+        # Core counting clue fallback must NOT enforce the 8-cell extension cap
+        enc4 = CNFEncoder(VarManager(4))
+        coords_9 = [f"{col}{row}" for row in range(1, 4) for col in "ABC"]
+        clue_9 = {"type": "EXACTLY", "params": {"region_type": "EXPLICIT", "region_value": coords_9, "count": 0}}
+        clauses_9 = enc4.encode_clue(clue_9, [])
+        assert len(clauses_9) == 9
+        assert all(len(c) == 1 and c[0] < 0 for c in clauses_9)
+
+        # Empty region without targets/region_type/region_value
+        with pytest.raises(ValueError, match="requires non-empty region_cells"):
+            encoder.encode_clue({"type": "EXACTLY", "params": {"count": 1}}, [])
 
         # Reject boolean as count
         with pytest.raises(ValueError, match="requires integer 'count'"):
@@ -649,6 +677,16 @@ class TestDirectSemanticEvaluator:
         # 6. PARITY: duplicate cells when passing region_cells
         with pytest.raises(ValueError, match="duplicate"):
             evaluator.evaluate({"type": "PARITY", "params": {"parity": "EVEN"}}, ["A1", "A1"], assign)
+
+        # 7. EXACTLY fallback must NOT enforce 8-cell extension cap on core clues
+        assign_4x4 = {f"{col}{row}": False for row in range(1, 5) for col in "ABCD"}
+        coords_9 = [f"{col}{row}" for row in range(1, 4) for col in "ABC"]
+        clue_9 = {"type": "EXACTLY", "params": {"region_type": "EXPLICIT", "region_value": coords_9, "count": 0}}
+        assert evaluator.evaluate(clue_9, [], assign_4x4) is True
+
+        # 8. Empty region without targets/region_type/region_value
+        with pytest.raises(ValueError, match="requires non-empty region_cells"):
+            evaluator.evaluate({"type": "EXACTLY", "params": {"count": 1}}, [], assign)
 
 
 

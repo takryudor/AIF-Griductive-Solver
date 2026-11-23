@@ -325,10 +325,12 @@ class CNFEncoder:
                 cells = region_cells
             elif params.get("targets"):
                 cells = params["targets"]
-            else:
+            elif "region_type" in params or "region_value" in params:
                 cells = resolve_region(
-                    self.var_manager.board_size, params, max_cells=8, allow_empty=True
+                    self.var_manager.board_size, params, allow_empty=True
                 )
+            else:
+                cells = []
 
             norm_cells = [c.strip().upper() for c in cells]
             if len(set(norm_cells)) != len(norm_cells):
@@ -399,6 +401,7 @@ class CNFEncoder:
         """
         kb: list[list[int]] = []
         self.var_manager.reset_auxiliary_variables()
+        self._last_clauses = 0
 
         # 1. Mã hóa toàn bộ manh mối đã hé lộ
         for clue, region_cells in revealed_clues:
