@@ -35,6 +35,21 @@ class SolveResult:
 class DPLLSolver:
     """Bộ giải DPLL SAT Solver tự cài đặt."""
 
+    def __init__(self, heuristic: str = "default") -> None:
+        if heuristic not in ("default", "dlis"):
+            raise ValueError("heuristic must be 'default' or 'dlis'")
+        self.heuristic = heuristic
+
+    @staticmethod
+    def select_dlis(formula: list[list[int]], assignment: dict[int, bool]) -> int | None:
+        """Most frequent literal; ties choose the smallest variable, then positive."""
+        counts: dict[int, int] = {}
+        for clause in formula:
+            for literal in clause:
+                if abs(literal) not in assignment:
+                    counts[literal] = counts.get(literal, 0) + 1
+        return min(counts, key=lambda lit: (-counts[lit], abs(lit), lit < 0)) if counts else None
+
     @staticmethod
     def _normalise_formula(formula: list[list[int]], num_vars: int) -> list[list[int]]:
         """Validate and copy a DIMACS formula without mutating the caller's data.
@@ -133,11 +148,17 @@ class DPLLSolver:
         if not propagated:
             return current_assignment
 
-        variable = self.select_variable(propagated, current_assignment)
+        literal = (self.select_dlis(propagated, current_assignment)
+                   if self.heuristic == "dlis" else None)
+        variable = abs(literal) if literal is not None else self.select_variable(propagated, current_assignment)
         if variable is None:
-            return current_assignment
+            return (current_assignment if all(
+                any(current_assignment.get(abs(lit)) == (lit > 0) for lit in clause)
+                for clause in propagated
+            ) else None)
         metrics.decisions += 1
-        for value in (True, False):
+        preferred = literal > 0 if literal is not None else True
+        for value in (preferred, not preferred):
             branch_formula = self.simplify_formula(propagated, variable, value)
             if branch_formula is not None:
                 branch_assignment = dict(current_assignment)
