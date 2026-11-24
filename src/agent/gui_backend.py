@@ -9,6 +9,7 @@ from src.engine.game_engine import GameEngine
 from src.gui.core.models import CellView, ClueView, HintResult, PublicState, StepResult, Verdict, VerdictResult
 
 from .logic_agent import LogicAgent
+from .compound import involved
 
 
 class AgentBackend:
@@ -39,6 +40,12 @@ class AgentBackend:
             region = sorted(set(regions[0]) | set(regions[1]), key=order.__getitem__)
             return ClueView(raw["id"], owner, kind, raw["description"], region,
                             dict(params), regions)
+        elif kind == "COMPOUND":
+            order = {f"{chr(65 + col)}{row}": (row, col)
+                     for row in range(1, size + 1) for col in range(size)}
+            region = sorted(involved(raw, size), key=order.__getitem__)
+            return ClueView(raw["id"], owner, kind, raw["description"], region,
+                            dict(params), [region])
         else:
             region = LogicAgent._region(size, params)
         return ClueView(raw["id"], owner, kind, raw["description"], region,
