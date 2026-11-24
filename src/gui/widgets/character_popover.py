@@ -1,25 +1,28 @@
 """Window-bounded public character popup with optional inline confirmation."""
 from __future__ import annotations
 from typing import Any
-from PySide6.QtCore import Qt, QPoint, QRect, Signal
-from PySide6.QtGui import QColor, QHideEvent, QKeyEvent, QPainter, QPaintEvent, QPolygon, QShortcut, QKeySequence
-from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
-                               QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtCore import Qt, QPoint, QPointF, QRect, QRectF, Signal
+from PySide6.QtGui import QColor, QHideEvent, QKeyEvent, QPainter, QPaintEvent, QPolygonF, QShortcut, QKeySequence
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 from src.gui.core.models import CellView
 from src.gui.core.strings import UI
-from src.gui.theme.theme import THEME
+from src.gui.theme.theme import DIALOG_DEPTH, FAST_MS, PILL_RADIUS, THEME, ui_font
 from .face_avatar import FaceAvatar
+from .motion import SurfaceFade
+from .raised_surface import RaisedButton, RaisedPanel
 
 
-class CharacterPopover(QFrame):
+class CharacterPopover(RaisedPanel):
     """Emit requested verdicts; never infer a verdict or expose a hidden clue."""
     verdict_requested = Signal(str, str)
     clue_selected = Signal(object)
     closed = Signal()
+    _arrow_width = 8
 
     def __init__(self, cell: CellView, faces: Any, settings: Any,
                  parent: QWidget | None = None) -> None:
-        super().__init__(parent, Qt.WindowType.Popup)
+        super().__init__(parent, Qt.WindowType.Popup, depth=DIALOG_DEPTH)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.cell, self.settings = cell, settings
         self._pending: str | None = None
         self._arrow_on_left = True
@@ -27,38 +30,33 @@ class CharacterPopover(QFrame):
         self.setObjectName("characterPopover")
         self.setMinimumWidth(300)
         self.setMaximumWidth(370)
-        self.setStyleSheet(f"QFrame#characterPopover {{background:{THEME.panel};border:1px solid {THEME.border};border-radius:12px;}}")
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(24)
-        shadow.setOffset(0, 5)
-        color = QColor(THEME.text)
-        color.setAlpha(45)
-        shadow.setColor(color)
-        self.setGraphicsEffect(shadow)
+        self._fade = SurfaceFade(self, settings, FAST_MS)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 18)
-        layout.setSpacing(10)
+        layout.setContentsMargins(24, 16, 24, 16 + DIALOG_DEPTH)
+        layout.setSpacing(8)
         self._build_identity(layout, faces)
         self._build_clue(layout)
         self._build_actions(layout)
         self._install_shortcuts()
 
     def _build_identity(self, layout: QVBoxLayout, faces: Any) -> None:
-        avatar = FaceAvatar(faces, self.cell.face_id, self.cell.name, self.cell.status, 96, self)
+        avatar = FaceAvatar(faces, self.cell.face_id, self.cell.name, self.cell.status, 72, self)
         layout.addWidget(avatar, alignment=Qt.AlignmentFlag.AlignHCenter)
         coordinate = QLabel(self.cell.coord, self)
         coordinate.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        coordinate.setStyleSheet(f"color:{THEME.secondary};font-weight:600;")
+        coordinate.setObjectName("metaLabel")
+        coordinate.setFont(ui_font("mono", 12))
         layout.addWidget(coordinate)
         name = QLabel(self.cell.name, self)
         name.setWordWrap(True)
         name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        name.setStyleSheet("font-size:20px;font-weight:700;")
+        name.setObjectName("dialogTitle")
         layout.addWidget(name)
-        profession = QLabel(self.cell.profession, self)
+        profession = QLabel(self.cell.profession.upper(), self)
         profession.setAlignment(Qt.AlignmentFlag.AlignCenter)
         profession.setWordWrap(True)
-        profession.setStyleSheet(f"color:{THEME.secondary};")
+        profession.setObjectName("metaLabel")
+        profession.setFont(ui_font("mono", 12))
         layout.addWidget(profession)
         badge = {"criminal": UI.criminal_badge, "innocent": UI.innocent_badge}.get(self.cell.status, f"? {UI.unknown}")
         status = QLabel(badge, self)
@@ -66,7 +64,10 @@ class CharacterPopover(QFrame):
         _, _, background, foreground = THEME.card(self.cell.status)
         if self.cell.status == "hidden":
             background, foreground = THEME.hidden, THEME.secondary
-        status.setStyleSheet(f"background:{background};color:{foreground};padding:7px;border-radius:5px;font-weight:700;")
+        status.setStyleSheet(
+            f"background:{background};color:{foreground};padding:4px 12px;"
+            f"border-radius:{min(PILL_RADIUS, 12)}px;font-weight:700;"
+        )
         layout.addWidget(status)
 
     def _build_clue(self, layout: QVBoxLayout) -> None:
@@ -85,33 +86,32 @@ class CharacterPopover(QFrame):
         scroll.setVisible(revealed)
         self.clue_label.setVisible(revealed)
         layout.addWidget(scroll)
-        self.highlight_button = QPushButton(UI.highlight_clue, self)
+        self.highlight_button = RaisedButton(UI.highlight_clue, self, settings=self.settings)
+        self.highlight_button.setProperty("role", "secondary")
         self.highlight_button.setVisible(revealed and self.cell.clue is not None)
         self.highlight_button.clicked.connect(self._highlight)
         layout.addWidget(self.highlight_button)
         if revealed and self.cell.support:
             support_text = f"Proved by: {', '.join(f'[{s}]' for s in self.cell.support)}"
             support_label = QLabel(support_text, self)
-            support_label.setStyleSheet(f"color:{THEME.secondary};font-size:11px;font-style:italic;")
+            support_label.setObjectName("muted")
+            support_label.setWordWrap(True)
             support_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             layout.addWidget(support_label)
 
     def _build_actions(self, layout: QVBoxLayout) -> None:
         row = QHBoxLayout()
-        self.criminal_button = QPushButton(f"!  {UI.criminal}", self)
-        self.innocent_button = QPushButton(f"✓  {UI.innocent}", self)
-        for verdict, button, color in (("criminal", self.criminal_button, THEME.criminal_badge),
-                                       ("innocent", self.innocent_button, THEME.innocent_badge)):
+        self.criminal_button = RaisedButton(UI.criminal, self, settings=self.settings)
+        self.innocent_button = RaisedButton(UI.innocent, self, settings=self.settings)
+        for verdict, button in (("criminal", self.criminal_button), ("innocent", self.innocent_button)):
             button.setMinimumHeight(42)
             button.setProperty("role", verdict)
             button.setVisible(self.cell.status == "hidden")
-            button.setStyleSheet(f"background:{color};color:{THEME.panel};font-weight:700;padding:8px 10px;border-radius:6px;")
             button.clicked.connect(lambda checked=False, choice=verdict: self._choose(choice))
             row.addWidget(button)
         layout.addLayout(row)
-        cancel = QPushButton(UI.cancel, self)
+        cancel = RaisedButton(UI.cancel, self, settings=self.settings)
         cancel.setProperty("role", "secondary")
-        cancel.setFlat(True)
         cancel.clicked.connect(self.close)
         layout.addWidget(cancel)
         if self.cell.status == "hidden":
@@ -128,8 +128,8 @@ class CharacterPopover(QFrame):
             return
         if self.settings.get("confirm_before_verdict", False) and self._pending != verdict:
             self._pending = verdict
-            self.criminal_button.setText(UI.confirm_verdict.format(verdict=UI.criminal) if verdict == "criminal" else f"!  {UI.criminal}")
-            self.innocent_button.setText(UI.confirm_verdict.format(verdict=UI.innocent) if verdict == "innocent" else f"✓  {UI.innocent}")
+            self.criminal_button.setText(UI.confirm_verdict.format(verdict=UI.criminal) if verdict == "criminal" else UI.criminal)
+            self.innocent_button.setText(UI.confirm_verdict.format(verdict=UI.innocent) if verdict == "innocent" else UI.innocent)
             return
         self.verdict_requested.emit(self.cell.coord, verdict)
         self.close()
@@ -150,25 +150,33 @@ class CharacterPopover(QFrame):
         left = right if self._arrow_on_left else origin.x() - self.width() - 10
         left = max(bounds.left(), min(left, bounds.right() - self.width()))
         top = max(bounds.top(), min(origin.y() - 20, bounds.bottom() - self.height()))
-        self._arrow_y = max(28, min(self.height() - 28, origin.y() + anchor.height() // 2 - top))
+        self._arrow_y = max(28, min(self.height() - self.depth - 28, origin.y() + anchor.height() // 2 - top))
         self.move(left, top)
         self.show()
         self.raise_()
+        self._fade.show(.75)
         if self.cell.status == "hidden":
             self.criminal_button.setFocus()
         else:
             self.highlight_button.setFocus()
 
+    def face_rect(self) -> QRectF:
+        return super().face_rect().adjusted(self._arrow_width, 0, -self._arrow_width, 0)
+
     def paintEvent(self, event: QPaintEvent) -> None:
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QColor(THEME.border))
-        painter.setBrush(QColor(THEME.panel))
-        x = 1 if self._arrow_on_left else self.width() - 2
-        inside = x + 8 if self._arrow_on_left else x - 8
-        painter.drawPolygon(QPolygon([QPoint(x, self._arrow_y), QPoint(inside, self._arrow_y - 8),
-                                      QPoint(inside, self._arrow_y + 8)]))
+        fill, border = self.surface_colors()
+        x = .5 if self._arrow_on_left else self.width() - .5
+        inside = x + self._arrow_width if self._arrow_on_left else x - self._arrow_width
+        arrow = QPolygonF([QPointF(inside, self._arrow_y - 8), QPointF(x, self._arrow_y),
+                           QPointF(inside, self._arrow_y + 8)])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(fill))
+        painter.drawPolygon(arrow)
+        painter.setPen(QColor(border))
+        painter.drawPolyline(arrow)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
@@ -181,6 +189,7 @@ class CharacterPopover(QFrame):
             super().keyPressEvent(event)
 
     def hideEvent(self, event: QHideEvent) -> None:
+        self._fade.finish()
         super().hideEvent(event)
         self.closed.emit()
         self.deleteLater()

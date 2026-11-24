@@ -3,9 +3,9 @@ from __future__ import annotations
 import hashlib
 import logging
 from pathlib import Path
-from PySide6.QtCore import QEvent, QPropertyAnimation, QTimer, Qt
+from PySide6.QtCore import QEvent, QTimer, Qt
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QGuiApplication, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout, QWidget, QGraphicsOpacityEffect, QPushButton
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout, QWidget, QPushButton
 from .core.backend import GameBackend
 from .core.game_controller import GameController
 from .core.models import HintResult, PublicState, VerdictResult
@@ -22,10 +22,13 @@ from .services.face_repository import FaceRepository
 from .services.resources import resource_path
 from .services.screenshots import save_screenshot
 from .services.trace_export import export_trace
-from .theme.theme import DARK_THEME, LIGHT_THEME, THEME, set_active_theme
-from .theme.stylesheet import build_stylesheet
+from .theme.theme import DARK_THEME, DIALOG_DEPTH, LIGHT_THEME, NORMAL_MS, SPACING, THEME, Theme, set_active_theme
+from .theme.stylesheet import build_palette, build_stylesheet
 from .widgets.confirm_dialog import ConfirmDialog
 from .widgets.result_dialog import ResultDialog
+from .widgets.motion import SurfaceFade
+from .widgets.raised_dialog import RaisedDialog
+from .widgets.raised_surface import RaisedButton, RaisedPanel
 
 class RuntimePreferences:
     """Presentation overrides do not overwrite a user's persisted preferences."""
@@ -54,8 +57,7 @@ class MainWindow(QMainWindow):
         self.result_dialog: ResultDialog | None = None
         self._error_dialog: QMessageBox | None = None
         self._settings_dialog: QDialog | None = None
-        self._fade: QPropertyAnimation | None = None
-        self._fade_page: QWidget | None = None
+        self._fade: SurfaceFade | None = None
         self._notice_key: tuple | None = None
         self._dialog_pauses: dict[QDialog, bool] = {}
         self._build_pages()
@@ -93,6 +95,7 @@ class MainWindow(QMainWindow):
             page.setObjectName("homePage" if name == "home" else f"{name}Page")
             self.stack.addWidget(page)
         self.setCentralWidget(self.stack)
+        self._page_fades = {page: SurfaceFade(page, self.preferences, NORMAL_MS) for page in self.pages.values()}
 
     def _setup_window(self) -> None:
         self.setWindowTitle(f"{UI.title} · {UI.course}")
@@ -237,11 +240,14 @@ class MainWindow(QMainWindow):
     def show_page(self, name: str) -> None:
         if name == "game" and self.controller.state is None and not self.controller.busy:
             return
+        self._close_active_dialogs()
         self.game.close_popover()
-        if name != self.current_page:
+        page_changed = name != self.current_page
+        if page_changed:
             self._back_page = self.current_page
+            self.game.board.cancel_animations()
+            self._stop_fade()
         self.controller.set_paused(name != "game" or self.pause_open)
-        self._stop_fade()
         self.current_page = name
         if name == "home" and not self.controller.busy:
             self._pending_auto = False
@@ -251,7 +257,7 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(self.pages[name])
         if name == "settings":
             self.settings_page.panel.refresh_best()
-        if not self.preferences.get("reduced_motion", False):
+        if page_changed:
             self._fade_in(self.pages[name])
         if name == "game" and self.pause_open:
             self.game.show_pause()
@@ -261,25 +267,21 @@ class MainWindow(QMainWindow):
         self.show_page(target)
 
     def _fade_in(self, page: QWidget) -> None:
-        effect = QGraphicsOpacityEffect(page)
-        page.setGraphicsEffect(effect)
-        self._fade_page = page
-        animation = QPropertyAnimation(effect, b"opacity", self)
-        animation.setDuration(160)
-        animation.setStartValue(0.0)
-        animation.setEndValue(1.0)
-        self._fade = animation
-        animation.finished.connect(self._stop_fade)
-        animation.start()
+        self._fade = self._page_fades[page]
+        self._fade.show(.7)
 
     def _stop_fade(self) -> None:
         if self._fade is not None:
-            self._fade.stop()
-            self._fade.deleteLater()
+            self._fade.finish()
             self._fade = None
-        if self._fade_page is not None:
-            self._fade_page.setGraphicsEffect(None)
-            self._fade_page = None
+
+    def resizeEvent(self, event) -> None:
+        self._stop_fade()
+        super().resizeEvent(event)
+
+    def hideEvent(self, event) -> None:
+        self._stop_fade()
+        super().hideEvent(event)
 
     @staticmethod
     def _seed_value(value: str) -> int:
@@ -323,6 +325,7 @@ class MainWindow(QMainWindow):
 
     def _hint_received(self, hint: HintResult) -> None:
         self._clue_used(hint.clue_id or "", hint.coord or "")
+        self.game.show_hint_connector(hint.clue_id, hint.coord)
         self.game.banner.show_status("INFO", hint.reason)
 
     def _clue_used(self, clue_id: str, coord: str) -> None:
@@ -343,6 +346,7 @@ class MainWindow(QMainWindow):
         if self.controller.state is None or self.controller.busy or not self._confirm_discard():
             return
         self._resume()
+        self.game.board.cancel_animations()
         self.controller.restart()
         self.show_page("game")
 
@@ -415,7 +419,7 @@ class MainWindow(QMainWindow):
         stats.update(size=state.size, best_time=f"{self.settings.best_time(state.size):.1f}s")
         if self.result_dialog is not None:
             self.result_dialog.close()
-        self.result_dialog = ResultDialog(stats, self)
+        self.result_dialog = ResultDialog(stats, self, settings=self.preferences)
         self.result_dialog.action.connect(self._result_action)
         self._open_modal(self.result_dialog)
 
@@ -437,8 +441,9 @@ class MainWindow(QMainWindow):
             paused = self._pause_for_dialog()
             try:
                 puzzles = Path(__file__).resolve().parents[2] / "data" / "puzzles"
+                directory = puzzles if puzzles.is_dir() else Path.cwd()
                 path, _ = QFileDialog.getOpenFileName(
-                    self, UI.load_puzzle, str(puzzles) if puzzles.is_dir() else "", UI.puzzle_filter
+                    self, UI.load_puzzle, str(directory), UI.puzzle_filter
                 )
             finally:
                 self._restore_dialog_pause(paused)
@@ -447,6 +452,7 @@ class MainWindow(QMainWindow):
         self.pause_open = False
         self.game.hide_pause()
         self.controller.set_paused(False)
+        self.game.board.cancel_animations()
         if self.controller.load(path):
             self.show_page("game")
 
@@ -482,7 +488,7 @@ class MainWindow(QMainWindow):
         if state is None or state.terminal is not None:
             return True
         paused = self._pause_for_dialog()
-        dialog = ConfirmDialog(parent=self)
+        dialog = ConfirmDialog(parent=self, settings=self.preferences)
         try:
             return dialog.exec() == QDialog.DialogCode.Accepted
         finally:
@@ -495,13 +501,30 @@ class MainWindow(QMainWindow):
             self.game.hide_pause()
             self.show_page("home")
 
+    def _close_active_dialogs(self) -> None:
+        for attr in ("result_dialog", "_settings_dialog"):
+            dialog = getattr(self, attr, None)
+            if dialog is not None:
+                dialog.close()
+                setattr(self, attr, None)
+
     def _pause_settings(self) -> None:
-        dialog = QDialog(self)
+        if self._settings_dialog is not None:
+            self._settings_dialog.close()
+        dialog = RaisedDialog(self, settings=self.preferences, depth=DIALOG_DEPTH, panel_name="pauseSettingsPanel")
+        dialog.setObjectName("pauseSettingsDialog")
         dialog.setWindowTitle(UI.settings)
-        dialog.setModal(True)
-        dialog.resize(580, 580)
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(SettingsPanel(self.settings))
+        dialog.resize(620, 600)
+        panel_layout = QVBoxLayout(dialog.panel)
+        inset = SPACING[2]
+        panel_layout.setContentsMargins(inset, inset, inset, inset + DIALOG_DEPTH)
+        panel_layout.setSpacing(SPACING[1])
+        panel_layout.addWidget(SettingsPanel(self.settings), 1)
+        close_btn = RaisedButton(UI.resume, dialog.panel, settings=self.preferences)
+        close_btn.setProperty("role", "secondary")
+        close_btn.setDefault(True)
+        close_btn.clicked.connect(dialog.accept)
+        panel_layout.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignRight)
         self._settings_dialog = dialog
         self._open_modal(dialog)
 
@@ -591,8 +614,15 @@ class MainWindow(QMainWindow):
         set_active_theme(active_theme)
         if theme_changed:
             self.faces.clear_scaled()
+        if theme_changed or key in ("theme", "animation_ms", "reduced_motion", "font_scale", "reset", ""):
+            self._stop_fade()
+            self.game.board.cancel_animations()
+            if self.result_dialog is not None:
+                self.result_dialog.apply_settings()
+        self.setPalette(build_palette(active_theme))
         self.setStyleSheet(build_stylesheet(active_theme, font_scale=str(self.preferences.get("font_scale", "normal"))))
-        self.game.update_theme()
+        for page in (self.home, self.select, self.settings_page, self.howto, self.about):
+            page.apply_theme()
         self.game.apply_settings()
         for scale, action in self._font_actions.items():
             action.setChecked(self.settings.get("font_scale", "normal") == scale)
@@ -651,6 +681,7 @@ class MainWindow(QMainWindow):
         self._closing = True
         self._stop_fade()
         self._busy_delay.stop()
+        self.game.board.cancel_animations()
         self.controller.shutdown()
         self.game.close_popover()
         if self.preferences.presentation:

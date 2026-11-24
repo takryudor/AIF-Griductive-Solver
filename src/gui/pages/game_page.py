@@ -3,18 +3,20 @@ from __future__ import annotations
 from typing import Any
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QHideEvent, QResizeEvent
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QVBoxLayout, QWidget
 from src.gui.core.models import ClueView, PublicState
-from src.gui.core.strings import UI
-from src.gui.theme.theme import THEME
+from src.gui.theme.theme import PANEL_DEPTH, SPACING
 from src.gui.widgets.board_widget import BoardWidget
 from src.gui.widgets.busy_overlay import BusyOverlay
 from src.gui.widgets.character_popover import CharacterPopover
 from src.gui.widgets.clue_panel import CluePanel
+from src.gui.widgets.hint_overlay import HintConnectorOverlay
 from src.gui.widgets.pause_menu import PauseMenu
+from src.gui.widgets.raised_surface import RaisedPanel
 from src.gui.widgets.status_banner import StatusBanner
 from src.gui.widgets.toolbar import ToolbarWidget
 from src.gui.widgets.trace_log import TraceLog
+from .common import editorial_rule
 
 
 class GamePage(QWidget):
@@ -42,44 +44,63 @@ class GamePage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+        header_row = QHBoxLayout()
+        header_row.setContentsMargins(SPACING[3], SPACING[2], SPACING[3], 0)
         self.toolbar = ToolbarWidget(settings, self)
-        layout.addWidget(self.toolbar)
+        header_row.addWidget(self.toolbar)
+        layout.addLayout(header_row)
         self._build_workspace(layout)
-        self.paused_overlay = PauseMenu(self)
-        self.busy_overlay = BusyOverlay(self)
+        self.hint_overlay = HintConnectorOverlay(self, settings=settings)
+        self.paused_overlay = PauseMenu(self, settings=settings)
+        self.busy_overlay = BusyOverlay(self, settings=settings)
         self._wire_views()
-        self.update_theme()
         self.apply_settings()
 
     def _build_workspace(self, layout: QVBoxLayout) -> None:
         body = QHBoxLayout()
-        body.setContentsMargins(15, 14, 18, 16)
-        body.setSpacing(18)
+        body.setContentsMargins(SPACING[3], SPACING[2], SPACING[3], SPACING[3])
+        body.setSpacing(SPACING[3])
         board_column = QVBoxLayout()
-        board_column.setSpacing(5)
-        self._heading = QLabel(UI.investigation, self)
-        self._heading.setObjectName("investigationHeading")
-        board_column.addWidget(self._heading)
+        board_column.setSpacing(SPACING[1])
+        self.board_stage = QHBoxLayout()
+        self.board_stage.setSpacing(SPACING[2])
         self.board = BoardWidget(self.faces, self.settings, self)
-        board_column.addWidget(self.board, 1)
-        body.addLayout(board_column, 1)
-        self.side_panel = QFrame(self)
+        self.board_stage.addWidget(self.toolbar.rail_panel, 0)
+        self.board_stage.addWidget(self.board, 1)
+        board_column.addLayout(self.board_stage, 1)
+        self.bottom_bar = QHBoxLayout()
+        self.bottom_bar.setSpacing(SPACING[1])
+        self.bottom_bar.addWidget(self.toolbar.actions_panel, 1)
+        board_column.addLayout(self.bottom_bar)
+        body.addLayout(board_column, 3)
+        self.side_panel = RaisedPanel(self)
         self.side_panel.setObjectName("investigationNotes")
         self.side_panel.setMinimumWidth(285)
-        self.side_panel.setMaximumWidth(325)
+        self.side_panel.setMaximumWidth(352)
         notes = QVBoxLayout(self.side_panel)
-        notes.setContentsMargins(14, 14, 14, 14)
-        notes.setSpacing(13)
-        self.clues = CluePanel(self.side_panel)
+        padding = SPACING[2]
+        notes.setContentsMargins(padding, padding, padding, padding + PANEL_DEPTH)
+        notes.setSpacing(SPACING[2])
+        self.clues = CluePanel(self.side_panel, settings=self.settings)
         self.clues.list_widget.setMinimumHeight(70)
-        self.banner = StatusBanner(self.side_panel)
-        self.trace = TraceLog(self.side_panel)
+        self.banner = StatusBanner(self.side_panel, settings=self.settings, depth=0)
+        self.trace = TraceLog(self.side_panel, settings=self.settings)
         self.trace.text.setMinimumHeight(65)
         notes.addWidget(self.clues, 4)
         notes.addWidget(self.banner)
+        notes.addWidget(editorial_rule())
         notes.addWidget(self.trace, 3)
-        body.addWidget(self.side_panel)
+        body.addWidget(self.side_panel, 1)
         layout.addLayout(body, 1)
+        self._rail_vertical: bool | None = None
+        self._sync_responsive_rail()
+
+    def _sync_responsive_rail(self) -> None:
+        vertical = self.width() >= 1080 or self.width() == 0
+        if vertical == self._rail_vertical:
+            return
+        self._rail_vertical = vertical
+        self.toolbar.set_rail_orientation(vertical)
 
     def _wire_views(self) -> None:
         for key, signal in (("menu", self.menu_requested), ("load", self.load_requested),
@@ -102,12 +123,14 @@ class GamePage(QWidget):
             [(c.coord, c.name) for c in state.cells])
         if changed_puzzle:
             self.close_popover()
+            self.clear_hint_connector()
             self.board.clear_highlight()
+        else:
+            self.clear_hint_connector()
         self.state = state
         self.board.render_board(state)
         self.clues.render_clues(state.revealed_clues)
         self.toolbar.update_state(state)
-        self.toolbar.set_busy(self._busy)
         self.paused_overlay.set_size(state.size)
         if self.clues.selected_id:
             clue = next((c for c in state.revealed_clues if c.id == self.clues.selected_id), None)
@@ -117,8 +140,10 @@ class GamePage(QWidget):
     def show_popover(self, coord: str) -> None:
         if self._busy or self.paused_overlay.isVisible() or coord not in self.board.cards:
             return
+        self.clear_hint_connector()
         self.close_popover()
         card = self.board.cards[coord]
+        card.cancel_animations()
         popup = CharacterPopover(card.cell, self.faces, self.settings, self)
         popup.verdict_requested.connect(self.verdict_requested)
         popup.clue_selected.connect(self.select_clue)
@@ -145,25 +170,44 @@ class GamePage(QWidget):
         return True
 
     def select_clue(self, clue: ClueView) -> None:
+        self.clear_hint_connector()
         self.board.highlight_clue(clue)
         self.clues.select_clue(clue.id)
         self.clue_selected.emit(clue)
 
     def clear_highlight(self) -> None:
+        self.clear_hint_connector()
         self.board.clear_highlight()
         self.clues.clear_selection()
         self.clear_requested.emit()
+
+    def show_hint_connector(self, clue_id: str | None, target_coord: str | None) -> None:
+        if not target_coord or target_coord not in self.board.cards:
+            self.clear_hint_connector()
+            return
+        target = self.board.cards[target_coord]
+        source = None
+        if clue_id and self.state is not None:
+            clue = next((c for c in self.state.revealed_clues if c.id == clue_id), None)
+            if clue is not None and clue.owner in self.board.cards:
+                source = self.board.cards[clue.owner]
+        self.hint_overlay.show_connection(source, target)
+
+    def clear_hint_connector(self) -> None:
+        self.hint_overlay.clear()
 
     def set_busy(self, busy: bool) -> None:
         self._busy = busy
         self.toolbar.set_busy(busy)
         self.board.setEnabled(not busy)
         if busy:
+            self.clear_hint_connector()
             self.close_popover()
         else:
             self.busy_overlay.hide()
 
     def show_pause(self) -> None:
+        self.clear_hint_connector()
         self.close_popover()
         self.paused_overlay.setGeometry(self.rect())
         self.paused_overlay.show()
@@ -177,25 +221,27 @@ class GamePage(QWidget):
         self.toolbar.apply_settings()
         self.board.apply_settings()
         self.clues.apply_settings(bool(self.settings.get("tooltips", True)))
+        self.hint_overlay.apply_settings()
+        self.paused_overlay.apply_settings()
+        self.busy_overlay.apply_settings()
         self.close_popover()
 
     def update_theme(self) -> None:
-        """Re-apply all inline theme colors after a theme switch."""
-        self.setStyleSheet(f"QWidget#gamePage {{background:{THEME.window};}}")
-        self.side_panel.setStyleSheet(
-            f"QFrame#investigationNotes {{background:{THEME.panel};border:1px solid {THEME.border};border-radius:10px;}}"
-        )
         self.clues.update_theme()
+        self.banner.update_theme()
 
     def set_presentation(self, enabled: bool) -> None:
         self.toolbar.set_presentation(enabled)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
+        self._sync_responsive_rail()
+        self.hint_overlay.setGeometry(self.rect())
         self.paused_overlay.setGeometry(self.rect())
         self.busy_overlay.setGeometry(self.rect())
         self.close_popover()
 
     def hideEvent(self, event: QHideEvent) -> None:
+        self.clear_hint_connector()
         self.close_popover()
         super().hideEvent(event)

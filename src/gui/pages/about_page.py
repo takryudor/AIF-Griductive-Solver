@@ -1,20 +1,28 @@
-"""Editable course/team credits and runtime-license notice."""
-from .common import AppPage, make_label, panel
+"""Course and team credits and the runtime-license notice."""
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QVBoxLayout
+
+from .common import AppPage, editorial_rule, make_label, panel
 from ..core.strings import UI
+from ..theme.theme import SPACING
+
 
 class AboutPage(AppPage):
     def __init__(self, parent=None) -> None:
         super().__init__(UI.about, parent)
         frame = panel()
+        frame.setMinimumWidth(420)
         layout = QVBoxLayout(frame)
-        layout.setContentsMargins(30, 24, 30, 24)
-        for value, role in ((UI.title, "pageTitle"), (UI.course, "sectionTitle"), (UI.version, "muted"),
-                            (UI.team, "sectionTitle"), (UI.license, "muted")):
-            label = make_label(value, role)
-            label.setWordWrap(True)
-            layout.addWidget(label)
-            layout.addSpacing(12)
+        layout.setContentsMargins(*(SPACING[5],) * 4)
+        layout.setSpacing(SPACING[2])
+
+        layout.addWidget(make_label(UI.course, "eyebrow"))
+        layout.addWidget(make_label(UI.title, "pageTitle"))
+        layout.addWidget(make_label(UI.version, "muted"))
+        layout.addWidget(editorial_rule())
+        layout.addWidget(make_label(UI.team))
+        layout.addWidget(editorial_rule())
+        layout.addWidget(make_label(UI.license, "muted"))
         self.body.addStretch()
-        self.body.addWidget(frame)
+        self.body.addWidget(frame, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.body.addStretch()

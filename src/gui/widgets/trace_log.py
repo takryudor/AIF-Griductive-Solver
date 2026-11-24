@@ -3,11 +3,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QPlainTextEdit,
-                               QPushButton, QVBoxLayout, QWidget)
+                               QVBoxLayout, QWidget)
 from src.gui.core.strings import UI
-from src.gui.theme.theme import THEME
+from src.gui.theme.theme import SPACING, ui_font
+from .panel_header import PanelHeader
+from .raised_surface import RaisedButton
 
 
 class TraceLog(QFrame):
@@ -15,35 +16,29 @@ class TraceLog(QFrame):
     export_requested = Signal()
     copy_requested = Signal()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, settings: Any = None) -> None:
         super().__init__(parent)
         self._entries: list[dict[str, Any]] = []
         self._step = 0
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(7)
-        heading = QHBoxLayout()
-        title = QLabel(UI.trace, self)
-        title.setStyleSheet("font-size:14px;font-weight:700;")
-        heading.addWidget(title)
-        heading.addStretch()
-        self.copy_button = QPushButton(UI.copy, self)
-        self.export_button = QPushButton(UI.export, self)
+        layout.setSpacing(SPACING[1])
+        self.header = PanelHeader(UI.trace, self)
+        self.copy_button = RaisedButton(UI.copy, self, settings=settings)
+        self.export_button = RaisedButton(UI.export, self, settings=settings)
         for button in (self.copy_button, self.export_button):
             button.setProperty("role", "secondary")
-            button.setStyleSheet("font-size:10px;padding:3px 6px;")
+            button.setProperty("compact", True)
         self.copy_button.clicked.connect(self.copy_trace)
         self.export_button.clicked.connect(self.export_requested)
-        heading.addWidget(self.copy_button)
-        heading.addWidget(self.export_button)
-        layout.addLayout(heading)
+        self.header.add_action(self.copy_button)
+        self.header.add_action(self.export_button)
+        layout.addWidget(self.header)
         self.text = QPlainTextEdit(self)
         self.text.setReadOnly(True)
         self.text.setMaximumBlockCount(500)
-        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-        font.setPointSizeF(8)
-        self.text.setFont(font)
-        self.text.setStyleSheet(f"background:{THEME.panel};color:{THEME.secondary};border:1px solid {THEME.border};border-radius:6px;padding:7px;")
+        self.text.setObjectName("traceText")
+        self.text.setFont(ui_font("mono", 11))
         layout.addWidget(self.text, 1)
 
     @property

@@ -1,5 +1,6 @@
 """Generate all required report-ready screenshots in Light and Dark themes."""
 from __future__ import annotations
+import argparse
 import logging
 from pathlib import Path
 import tempfile
@@ -12,6 +13,7 @@ from ..core.settings_store import SettingsStore
 from ..main_window import MainWindow
 from ..services.screenshots import save_screenshot
 from ..theme.theme import THEME
+from .smoke_gui import write_inconsistent_puzzle
 
 PUZZLES = Path(__file__).resolve().parents[3] / "data" / "puzzles"
 
@@ -24,58 +26,59 @@ def wait_for(predicate, timeout: float = 10) -> None:
         QTest.qWait(20)
 
 
-def capture(widget, name: str) -> Path:
-    QTest.qWait(50)
-    out_dir = Path("screenshots")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / f"{name}.png"
-    save_screenshot(widget, target)
-    logging.info("Saved %s", target)
-    return target
+def capture(widget, name: str, output: Path, *, settle: bool = True) -> Path:
+    if settle:
+        QTest.qWait(50)
+    return save_screenshot(widget, output / f"{name}.png")
 
 
-def run_theme_screenshots(window: MainWindow, theme: str) -> None:
+def run_theme_screenshots(window: MainWindow, theme: str, output: Path, fixtures: Path) -> None:
     logging.info("--- Capturing screenshots for %s theme ---", theme.upper())
     window.settings.set("theme", theme)
     QTest.qWait(60)
 
-    # 1. Home page
-    window.show_page("home")
-    QTest.qWait(40)
-    capture(window, f"home-{theme}")
-
-    # 2. Puzzle Select page
-    window.show_page("select")
-    QTest.qWait(40)
-    capture(window, f"puzzle-select-{theme}")
-
-    # 3. Settings page
-    window.show_page("settings")
-    QTest.qWait(40)
-    capture(window, f"settings-{theme}")
+    for page, name in (("home", "home"), ("select", "puzzle-select"), ("settings", "settings"),
+                       ("howto", "how-to-play"), ("about", "about")):
+        window.show_page(page)
+        capture(window, f"{name}-{theme}", output)
 
     # 4. Game 3x3 mid-game
     window.load_puzzle(PUZZLES / "3x3" / "puzzle_3x3_01.json")
     wait_for(lambda: not window.controller.busy)
     assert window.controller.state.puzzle_name == "puzzle_3x3_01"
     for coord, verdict, outcome in (("B1", "criminal", "NOT_PROVABLE"),
-                                    ("A2", "innocent", "CONTRADICTED")):
+                                    ("A2", "innocent", "CONTRADICTED"),
+                                    ("A2", "criminal", "ACCEPTED")):
         assert window.controller.apply_verdict(coord, verdict)
         wait_for(lambda: not window.controller.busy)
         assert window.game.banner.outcome == outcome
-        capture(window, f"{outcome.lower().replace('_', '-')}-{theme}")
+        capture(window, f"{outcome.lower().replace('_', '-')}-{theme}", output)
 
-    # Take one auto step to prove a card
-    window.controller.step()
-    wait_for(lambda: not window.controller.busy)
-    QTest.qWait(50)
-    capture(window, f"game-3x3-{theme}")
+    capture(window, f"game-3x3-{theme}", output)
     clue = window.controller.state.revealed_clues[0]
     window.game.clear_highlight()
     window.game.clues.activate_clue(clue.id)
     assert window.game.board.has_highlight
-    capture(window, f"highlight-3x3-{theme}")
+    capture(window, f"highlight-3x3-{theme}", output)
     window.game.clear_highlight()
+
+    # Exercise the real Hint action, then freeze its pulse at peak intensity.
+    window.settings.set("reduced_motion", False)
+    assert window.controller.hint()
+    wait_for(lambda: not window.controller.busy)
+    hint_card = next(card for card in window.game.board.cards.values() if "_pulse" in card._animations)
+    hint_card._animations["_pulse"].pause()
+    hint_card._animation_frame("_pulse", 0.5)
+    if window.game.hint_overlay.active:
+        window.game.hint_overlay._anim.stop()
+        window.game.hint_overlay._progress = 1.0
+        window.game.hint_overlay.update()
+    capture(window, f"hint-pulse-{theme}", output, settle=False)
+    hint_card.clear_pulse()
+    window.settings.set("reduced_motion", True)
+    window.game.clear_highlight()
+
+    capture_minimum_window(window, f"game-3x3-minimum-{theme}", output)
 
     # 5. Popovers on 3x3 board
     state = window.controller.state
@@ -84,7 +87,7 @@ def run_theme_screenshots(window: MainWindow, theme: str) -> None:
     window.game.show_popover(hidden_cell.coord)
     assert window.game.is_popover_open
     QTest.qWait(50)
-    capture(window, f"popover-hidden-{theme}")
+    capture(window, f"popover-hidden-{theme}", output)
     window.game.close_popover()
     QTest.qWait(30)
 
@@ -93,7 +96,7 @@ def run_theme_screenshots(window: MainWindow, theme: str) -> None:
     window.game.show_popover(revealed_cell.coord)
     assert window.game.is_popover_open
     QTest.qWait(50)
-    capture(window, f"popover-revealed-{theme}")
+    capture(window, f"popover-revealed-{theme}", output)
     window.game.close_popover()
     QTest.qWait(30)
 
@@ -101,7 +104,7 @@ def run_theme_screenshots(window: MainWindow, theme: str) -> None:
     window._toggle_pause()
     assert window.pause_open
     QTest.qWait(50)
-    capture(window, f"pause-{theme}")
+    capture(window, f"pause-{theme}", output)
     window._resume()
     assert not window.pause_open
     QTest.qWait(30)
@@ -111,12 +114,29 @@ def run_theme_screenshots(window: MainWindow, theme: str) -> None:
         window.load_puzzle(PUZZLES / f"{size}x{size}" / f"puzzle_{size}x{size}_01.json")
         wait_for(lambda: not window.controller.busy)
         assert window.controller.state.size == size
-        capture(window, f"game-{size}x{size}-{theme}")
+        capture(window, f"game-{size}x{size}-{theme}", output)
+        capture_minimum_window(window, f"game-{size}x{size}-minimum-{theme}", output)
         clue = window.controller.state.revealed_clues[0]
         window.game.clear_highlight()
         window.game.clues.activate_clue(clue.id)
         assert window.game.board.has_highlight
-        capture(window, f"highlight-{size}x{size}-{theme}")
+        capture(window, f"highlight-{size}x{size}-{theme}", output)
+
+    window.load_puzzle(PUZZLES / "extensions" / "puzzle_ext_parity_3x3_01.json")
+    wait_for(lambda: not window.controller.busy)
+    parity = next(clue for clue in window.controller.state.revealed_clues if clue.type == "PARITY")
+    window.game.clues.activate_clue(parity.id)
+    assert window.game.board.has_highlight
+    capture(window, f"parity-{theme}", output)
+
+    path, verdict = write_inconsistent_puzzle(fixtures, "A2")
+    window.load_puzzle(path)
+    wait_for(lambda: not window.controller.busy)
+    assert window.controller.apply_verdict("A2", verdict)
+    wait_for(lambda: not window.controller.busy)
+    assert window.controller.state.terminal == "INCONSISTENT"
+    assert window.game.banner.outcome == "INCONSISTENT"
+    capture(window, f"inconsistent-{theme}", output)
 
     # Comparison clue with an overlap and a two-color legend.
     window.load_puzzle(PUZZLES / "extensions" / "puzzle_ext_compare_3x3_01.json")
@@ -132,24 +152,32 @@ def run_theme_screenshots(window: MainWindow, theme: str) -> None:
         assert window.controller.state.terminal is None
     window.game.clear_highlight()
     window.game.clues.activate_clue(comparison.id)
-    capture(window, f"compare-count-overlap-{theme}")
+    assert window.game.board.has_highlight
+    capture(window, f"compare-count-overlap-{theme}", output)
 
     # Auto Solve and its result on the same official puzzle.
     window.controller.set_delay(200)
     window.controller.toggle_auto()
     assert window.controller.auto_timer.isActive()
-    capture(window, f"auto-solve-{theme}")
+    capture(window, f"auto-solve-{theme}", output)
     wait_for(lambda: window.controller.state.terminal == "SOLVED", timeout=8)
     wait_for(lambda: window.result_dialog is not None and window.result_dialog.isVisible(), timeout=5)
     QTest.qWait(60)
-    capture(window, f"result-{theme}")
+    capture(window, f"result-{theme}", output)
     if window.result_dialog:
         window.result_dialog.reject()
         window.result_dialog = None
     QTest.qWait(30)
 
 
-def run_theme_toggle_verification(window: MainWindow) -> None:
+def capture_minimum_window(window: MainWindow, name: str, output: Path) -> None:
+    original = window.size()
+    window.resize(window.minimumSize().expandedTo(window.minimumSizeHint()))
+    capture(window, name, output)
+    window.resize(original)
+
+
+def run_theme_toggle_verification(window: MainWindow, output: Path) -> None:
     logging.info("--- Capturing Mid-Game Theme Toggle (Before & After) ---")
     window.settings.set("theme", "dark")
     QTest.qWait(50)
@@ -163,7 +191,7 @@ def run_theme_toggle_verification(window: MainWindow) -> None:
     QTest.qWait(50)
 
     # Capture BEFORE (Dark)
-    capture(window, "theme-toggle-before-dark")
+    capture(window, "theme-toggle-before-dark", output)
 
     # Record state details before toggle
     state_before = window.controller.state
@@ -175,7 +203,7 @@ def run_theme_toggle_verification(window: MainWindow) -> None:
     assert not THEME.current.is_dark, "Expected theme to toggle to Light"
 
     # Capture AFTER (Light)
-    capture(window, "theme-toggle-after-light")
+    capture(window, "theme-toggle-after-light", output)
 
     # Verify state and timer are preserved
     state_after = window.controller.state
@@ -187,12 +215,16 @@ def run_theme_toggle_verification(window: MainWindow) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=Path("screenshots"))
+    options = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     app = QApplication.instance() or QApplication([])
     app.setStyle("Fusion")
 
     with tempfile.TemporaryDirectory(prefix="griductive-shots-") as folder:
-        settings = SettingsStore(Path(folder) / "settings.ini")
+        fixtures = Path(folder)
+        settings = SettingsStore(fixtures / "settings.ini")
         settings.set("reduced_motion", True)
         window = MainWindow(settings=settings)
         window._confirm_discard = lambda: True
@@ -200,13 +232,13 @@ def main() -> int:
         window.show()
 
         # Capture Dark theme first
-        run_theme_screenshots(window, "dark")
+        run_theme_screenshots(window, "dark", options.output_dir, fixtures)
 
         # Capture Light theme
-        run_theme_screenshots(window, "light")
+        run_theme_screenshots(window, "light", options.output_dir, fixtures)
 
         # Capture mid-game toggle transition
-        run_theme_toggle_verification(window)
+        run_theme_toggle_verification(window, options.output_dir)
 
         window.close()
         window.deleteLater()

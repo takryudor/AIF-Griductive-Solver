@@ -1,12 +1,15 @@
 """Keyboard-selectable public clues with extensible type chips."""
 from __future__ import annotations
+from typing import Any
+
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal, QSize
 from PySide6.QtGui import QColor, QResizeEvent
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QVBoxLayout, QWidget)
 from src.gui.core.models import ClueView
 from src.gui.core.strings import UI
-from src.gui.theme.theme import THEME
+from src.gui.theme.theme import NORMAL_MS, SPACING, THEME, motion_duration, ui_font
+from .panel_header import PanelHeader
 
 
 class _ClueRow(QWidget):
@@ -14,26 +17,34 @@ class _ClueRow(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 9, 10, 9)
-        layout.setSpacing(5)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(4)
         header = QHBoxLayout()
-        owner = QLabel(f"[{clue.owner}]", self)
-        owner.setStyleSheet(f"color:{THEME.owner};font-weight:700;")
+        owner = QLabel(clue.owner, self)
+        owner.setObjectName("metaLabel")
+        owner.setFont(ui_font("mono", 11, True))
         chip = QLabel(clue.type, self)
-        chip.setStyleSheet(f"background:{THEME.background};color:{THEME.secondary};border:none;border-radius:3px;padding:2px 5px;font-size:9px;")
+        chip.setObjectName("metaLabel")
+        chip.setFont(ui_font("mono", 11))
         header.addWidget(owner)
         header.addWidget(chip)
         header.addStretch()
         layout.addLayout(header)
         self.body = QLabel(clue.text, self)
         self.body.setWordWrap(True)
-        self.body.setStyleSheet("font-size:11px;")
+        self.body.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.body)
         if clue.type == "COMPARE_COUNT" and len(clue.regions) == 2:
             legend = QHBoxLayout()
-            for label, color in zip(("Left region", "Right region"), THEME.compare_colors):
+            for index, (label, color) in enumerate(zip(("Left region", "Right region"), THEME.compare_colors)):
+                sample = QFrame(self)
+                sample.setFixedSize(14, 2)
+                pattern = "solid" if index == 0 else "dashed"
+                sample.setStyleSheet(f"border-top:2px {pattern} {color};")
+                legend.addWidget(sample)
                 marker = QLabel(label, self)
-                marker.setStyleSheet(f"color:{color};font-weight:700;font-size:10px;")
+                marker.setObjectName("muted")
+                marker.setStyleSheet(f"color:{color};")
                 legend.addWidget(marker)
             legend.addStretch()
             layout.addLayout(legend)
@@ -44,36 +55,72 @@ class CluePanel(QFrame):
     clue_selected = Signal(object)
     cleared = Signal()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, settings: Any = None) -> None:
         super().__init__(parent)
         self.setObjectName("cluePanel")
         self._clues: dict[str, ClueView] = {}
         self._items: dict[str, QListWidgetItem] = {}
         self.selected_id: str | None = None
         self._tooltips = True
+        self._settings = settings
         self._flash_timer = QTimer(self)
         self._flash_timer.setSingleShot(True)
         self._flash_timer.timeout.connect(self._clear_flash)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(7)
-        title = QLabel(UI.clues, self)
-        title.setStyleSheet("font-size:17px;font-weight:700;")
+        layout.setSpacing(SPACING[1])
+        self.header = PanelHeader(UI.clues, self)
+        self.count_badge = QLabel("0", self)
+        self.count_badge.setObjectName("metaLabel")
+        self.count_badge.setFont(ui_font("mono", 11))
+        self.header.add_action(self.count_badge)
+        layout.addWidget(self.header)
         help_label = QLabel(UI.clue_help, self)
         help_label.setWordWrap(True)
-        help_label.setStyleSheet(f"font-size:10px;color:{THEME.secondary};")
-        layout.addWidget(title)
+        help_label.setObjectName("muted")
         layout.addWidget(help_label)
         self.list_widget = QListWidget(self)
         self.list_widget.setFrameShape(QFrame.Shape.NoFrame)
         self.list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list_widget.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.list_widget.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.list_widget.setStyleSheet(f"QListWidget {{background:{THEME.panel};border:none;}} QListWidget::item {{padding:0;border-bottom:1px solid {THEME.border};}} QListWidget::item:selected {{background:{THEME.background};color:{THEME.text};}}")
         self.list_widget.viewport().installEventFilter(self)
         self.list_widget.itemClicked.connect(self._item_activated)
         self.list_widget.itemActivated.connect(self._item_activated)
         layout.addWidget(self.list_widget, 1)
+
+        self.empty_box = QFrame(self)
+        self.empty_box.setObjectName("emptyStateCard")
+        empty_layout = QVBoxLayout(self.empty_box)
+        empty_layout.setContentsMargins(SPACING[2], SPACING[2], SPACING[2], SPACING[2])
+        empty_layout.setSpacing(SPACING[0])
+        self.empty_title = QLabel("", self.empty_box)
+        self.empty_title.setObjectName("eyebrow")
+        self.empty_title.setFont(ui_font("mono", 11, True))
+        self.empty_hint = QLabel("", self.empty_box)
+        self.empty_hint.setObjectName("muted")
+        self.empty_hint.setWordWrap(True)
+        empty_layout.addWidget(self.empty_title)
+        empty_layout.addWidget(self.empty_hint)
+        layout.addWidget(self.empty_box)
+        self._sync_empty_state(0)
+
+    def _sync_empty_state(self, count: int) -> None:
+        self.count_badge.setText(str(count))
+        if count == 0:
+            self.empty_title.setText("NO REVEALED CLUES")
+            self.empty_hint.setText(
+                "Select a face-down card to prove a verdict and uncover its clue."
+            )
+            self.empty_box.setVisible(True)
+        elif count <= 2:
+            self.empty_title.setText("NEXT DEDUCTION")
+            self.empty_hint.setText(
+                "Click any clue above to inspect its region, or press Ctrl+H for a logical hint."
+            )
+            self.empty_box.setVisible(True)
+        else:
+            self.empty_box.setVisible(False)
 
     def render_clues(self, clues: list[ClueView], *, force: bool = False) -> None:
         if not force and list(self._clues.values()) == clues:
@@ -90,15 +137,19 @@ class CluePanel(QFrame):
             row = _ClueRow(clue)
             self.list_widget.setItemWidget(item, row)
             self._items[clue.id] = item
+        self._sync_empty_state(len(clues))
         self._resize_rows()
         self.selected_id = previous if previous in self._clues else None
         if self.selected_id:
             self.list_widget.setCurrentItem(self._items[self.selected_id])
+        self._flash_timer.stop()
         if new_ids:
             latest = next(clue.id for clue in reversed(clues) if clue.id in new_ids)
             self.list_widget.scrollToItem(self._items[latest])
-            self._items[latest].setBackground(QColor(THEME.background))
-            self._flash_timer.start(900)
+            duration = motion_duration(self._settings, NORMAL_MS)
+            if duration:
+                self._items[latest].setBackground(QColor(THEME.surface_raised))
+                self._flash_timer.start(duration)
 
     def _resize_rows(self) -> None:
         width = max(80, self.list_widget.viewport().width() - 2)
@@ -111,7 +162,7 @@ class CluePanel(QFrame):
 
     def _clear_flash(self) -> None:
         for item in self._items.values():
-            item.setBackground(QColor(THEME.panel))
+            item.setBackground(QColor())
 
     def activate_clue(self, clue_id: str) -> None:
         if clue_id not in self._clues:
@@ -139,17 +190,13 @@ class CluePanel(QFrame):
 
     def apply_settings(self, tooltips: bool) -> None:
         self._tooltips = tooltips
+        self._flash_timer.stop()
+        self._clear_flash()
         for clue_id, item in self._items.items():
             item.setToolTip(self._clues[clue_id].text if tooltips else "")
 
     def update_theme(self) -> None:
-        """Re-apply list widget and help label colors after a theme switch."""
-        self.list_widget.setStyleSheet(
-            f"QListWidget {{background:{THEME.panel};border:none;}} "
-            f"QListWidget::item {{padding:0;border-bottom:1px solid {THEME.border};}} "
-            f"QListWidget::item:selected {{background:{THEME.background};color:{THEME.text};}}"
-        )
-        # Rebuild all rows so chip / owner colors update
+        """Refresh inline region legends for the active palette."""
         self.render_clues(list(self._clues.values()), force=True)
 
     def _item_activated(self, item: QListWidgetItem) -> None:
