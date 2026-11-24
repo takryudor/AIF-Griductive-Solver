@@ -37,14 +37,14 @@ class StatusBanner(RaisedPanel):
         self.show_status("info", UI.ready)
 
     def show_status(self, outcome: str, message: str) -> None:
-        changed = (self.outcome, self.message_label.text()) != (outcome, message)
+        if (self.outcome, self.message_label.text()) == (outcome, message):
+            return
         self.outcome = outcome
         self.title_label.setText(UI.investigation.upper() if outcome.lower() == "info" else outcome)
         self.message_label.setText(message)
         self.message_label.setToolTip(message)
         self.update_theme()
-        if changed:
-            self._fade.show(.7)
+        self._fade.show(.7)
 
     def update_theme(self) -> None:
         self._fade.finish()

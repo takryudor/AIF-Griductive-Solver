@@ -68,6 +68,7 @@ class PauseMenu(QWidget):
         row.addWidget(QLabel(UI.grid_size, self.panel))
         self.size_spin = QSpinBox(self.panel)
         self.size_spin.setRange(*BOUNDS["default_size"])
+        self.size_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.size_spin.setValue(3)
         row.addWidget(self.size_spin)
         change = RaisedButton(UI.change_size, self.panel, settings=self.settings)

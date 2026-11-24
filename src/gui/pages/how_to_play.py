@@ -8,8 +8,8 @@ from ..widgets.status_banner import StatusBanner
 
 
 class HowToPlay(AppPage):
-    def __init__(self, parent=None) -> None:
-        super().__init__(UI.how_to, parent)
+    def __init__(self, parent=None, *, settings=None) -> None:
+        super().__init__(UI.how_to, parent, settings=settings)
         row = QHBoxLayout()
         row.setSpacing(SPACING[3])
         reading_frame = panel()

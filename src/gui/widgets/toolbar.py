@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QPaintEvent, QPainter, QPen
 from PySide6.QtWidgets import (
-    QBoxLayout, QFrame, QHBoxLayout, QLabel, QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget,
+    QBoxLayout, QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from src.gui.core.models import PublicState
@@ -117,8 +117,6 @@ class SegmentedProgressBar(QWidget):
 class ToolbarWidget(RaisedPanel):
     """Expose action buttons without coupling commands to a controller."""
 
-    speed_changed = Signal(int)
-
     def __init__(self, settings: Any, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.settings = settings
@@ -222,7 +220,6 @@ class ToolbarWidget(RaisedPanel):
         # Insert inline compact rail container at the left of the stats header row.
         header_row = self.stats_header.layout().itemAt(0).layout()
         header_row.insertLayout(0, self._inline_rail)
-        self._build_delay(self.stats_header)
         layout.addWidget(self.stats_header)
 
         status = QHBoxLayout()
@@ -284,28 +281,6 @@ class ToolbarWidget(RaisedPanel):
             self._inline_rail.addWidget(self._rail_divider)
             self._inline_rail.addWidget(self.buttons["restart"])
 
-    def _build_delay(self, header: PanelHeader) -> None:
-        delay = int(self.settings.get("auto_delay", 600))
-        self.delay_label = self._metadata(UI.delay, parent=self.actions_panel)
-        self.speed_slider = QSlider(Qt.Orientation.Horizontal, self.actions_panel)
-        self.speed_slider.setRange(100, 2000)
-        self.speed_slider.setSingleStep(100)
-        self.speed_slider.setValue(delay)
-        self.speed_slider.hide()
-
-        self.speed_spin = QSpinBox(self.actions_panel)
-        self.speed_spin.setRange(self.speed_slider.minimum(), self.speed_slider.maximum())
-        self.speed_spin.setSingleStep(self.speed_slider.singleStep())
-        self.speed_spin.setSuffix(" ms")
-        self.speed_spin.setValue(self.speed_slider.value())
-        self.speed_spin.setAccessibleName(UI.auto_delay)
-        self.delay_label.setBuddy(self.speed_spin)
-        self.speed_slider.valueChanged.connect(self.speed_spin.setValue)
-        self.speed_spin.valueChanged.connect(self.speed_slider.setValue)
-        self.speed_slider.valueChanged.connect(self.speed_changed)
-        header.add_action(self.delay_label)
-        header.add_action(self.speed_spin)
-
     def update_state(self, state: PublicState) -> None:
         self.puzzle_label.set_title(state.puzzle_name)
         self.puzzle_label.setToolTip(state.puzzle_name if self.settings.get("tooltips", True) else "")
@@ -366,5 +341,3 @@ class ToolbarWidget(RaisedPanel):
         for key in ("load", "restart"):
             self.buttons[key].setVisible(not enabled)
         self._rail_divider.setVisible(not enabled)
-        self.delay_label.setVisible(not enabled)
-        self.speed_spin.setVisible(not enabled)

@@ -77,7 +77,7 @@ class CardWidget(QWidget):
         self._surface = RaisedSurface(radius=CARD_RADIUS)
         self._highlight_outline = RaisedSurface(radius=CARD_RADIUS)
         self._focus_outline = RaisedSurface(radius=CARD_RADIUS + 3)
-        self._comparison_outline = RaisedSurface(radius=CARD_RADIUS - SPACING[0])
+        self._comparison_outline = RaisedSurface(radius=max(0, CARD_RADIUS - SPACING[0]))
         self._hint_outline = RaisedSurface(radius=CARD_RADIUS - 2)
         self._motion_duration = motion_duration(settings, FLIP_MS)
         self._theme = THEME.current

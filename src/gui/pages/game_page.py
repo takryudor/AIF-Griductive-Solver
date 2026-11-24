@@ -22,6 +22,7 @@ from .common import editorial_rule
 class GamePage(QWidget):
     """Render immutable public snapshots and emit user intent to the controller."""
     verdict_requested = Signal(str, str)
+    popover_opened = Signal()
     hint_requested = Signal()
     step_requested = Signal()
     auto_requested = Signal()
@@ -140,6 +141,7 @@ class GamePage(QWidget):
     def show_popover(self, coord: str) -> None:
         if self._busy or self.paused_overlay.isVisible() or coord not in self.board.cards:
             return
+        self.popover_opened.emit()
         self.clear_hint_connector()
         self.close_popover()
         card = self.board.cards[coord]

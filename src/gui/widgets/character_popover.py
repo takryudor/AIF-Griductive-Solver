@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QHideEvent, QKeyEvent, QPainter, QPaintEvent, 
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 from src.gui.core.models import CellView
 from src.gui.core.strings import UI
-from src.gui.theme.theme import DIALOG_DEPTH, FAST_MS, PILL_RADIUS, THEME, ui_font
+from src.gui.theme.theme import DIALOG_DEPTH, FAST_MS, INPUT_RADIUS, THEME, ui_font
 from .face_avatar import FaceAvatar
 from .motion import SurfaceFade
 from .raised_surface import RaisedButton, RaisedPanel
@@ -66,7 +66,7 @@ class CharacterPopover(RaisedPanel):
             background, foreground = THEME.hidden, THEME.secondary
         status.setStyleSheet(
             f"background:{background};color:{foreground};padding:4px 12px;"
-            f"border-radius:{min(PILL_RADIUS, 12)}px;font-weight:700;"
+            f"border-radius:{INPUT_RADIUS}px;font-weight:700;"
         )
         layout.addWidget(status)
 

@@ -25,7 +25,6 @@ class Strings:
     auto_solve: str = "Auto Solve"
     pause: str = "Pause"
     step: str = "Step"
-    delay: str = "Delay"
     elapsed_time: str = "Elapsed time"
     solved_cards: str = "Solved cards"
     thinking: str = "Thinking…"
@@ -81,8 +80,9 @@ class Strings:
     discard_message: str = "Your current progress will be discarded."
     reset: str = "Reset to defaults"
     animation_speed: str = "Animation duration (250 ms = 1×)"
-    auto_delay: str = "Default auto-solve delay (ms)"
+    auto_delay: str = "Auto-solve delay"
     reduced_motion: str = "Reduced motion"
+    retro_effect: str = "Retro effect"
     tooltips: str = "Show tooltips"
     confirm_before: str = "Confirm before verdict"
     presentation_default: str = "Start in presentation mode"
@@ -118,7 +118,14 @@ class Strings:
     trace_filter: str = "Text trace (*.txt);;JSON trace (*.json)"
     saved: str = "Saved {path}"
     version: str = "Version 1.0 · Phase 2"
-    team: str = "TV1 — [Name]\nTV2 — [Name]\nTV3 — [Name]\nTV4 — [Name]\nTV5 — [Name]"
+    team: str = "Project team"
+    team_members: tuple[tuple[str, str, str], ...] = (
+        ("Dương Phan Minh Trí", "24120470", "Logic and CNF encoding"),
+        ("Võ Lân Tuấn", "24120240", "DPLL SAT solver"),
+        ("Phạm Anh Tuấn", "24120238", "Game engine and deductive agent"),
+        ("Võ Nguyễn Việt Hoàng", "24120249", "GUI and video demo"),
+        ("Lê Tấn Dũng", "24120290", "Puzzles, QA and benchmarks"),
+    )
     license: str = "Built with PySide6 (LGPL) and a DPLL SAT solver."
     help_text: str = """<h2>Reason before you reveal</h2><p>Each resident is criminal or innocent. Every revealed clue is true. Never guess: a verdict must follow from public knowledge.</p><h3>Clue glossary</h3><p><b>FACT</b>: A2 is innocent.<br><b>SAME</b>: A1 and B2 have the same status.<br><b>DIFFERENT</b>: A1 and B2 have different statuses.<br><b>EXACTLY</b>: exactly 2 criminals in row 1.<br><b>AT_LEAST</b>: at least 1 criminal in column B.<br><b>AT_MOST</b>: at most 3 criminals among B2's neighbors.<br><b>PARITY</b>: the number of criminals in a region is even or odd.<br><b>COMPARE_COUNT</b>: compare the number of criminals in two regions.</p><p>Regions may be a row, column, explicit cell list or the eight surrounding neighbors, excluding the center. Click a public clue to highlight its region and mark its owner.</p><h3>Using the character popup</h3><p>Click a card, or move with arrow keys and press Enter/Space. Choose Criminal (C) or Innocent (I). A revealed card shows its full clue. Escape closes the popup, then clears highlighting, then pauses the game.</p>"""
     shortcuts_text: str = "Ctrl+O — Load puzzle\nCtrl+R — Restart\nCtrl+H — Hint\nSpace — Step / pause (opens a focused card)\nEnter — Open focused card\nArrows — Move card focus\nC / I — Verdict in popup\nEsc — Close popup / resume pause / clear highlight / pause\nCtrl+M — Pause menu\nCtrl+Shift+S — Save screenshot at 2×\nCtrl+Shift+R — Reload faces\nF11 — Presentation mode\nF1 — How to Play"

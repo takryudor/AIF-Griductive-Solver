@@ -20,7 +20,6 @@ class SettingsPanel(QWidget):
         super().__init__(parent)
         self.settings = settings
         self.controls: dict[str, QWidget] = {}
-        self._speed_presets: SegmentedControl | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
@@ -54,17 +53,19 @@ class SettingsPanel(QWidget):
         self._choice("theme", UI.theme, ("system", "light", "dark"))
         self._choice("font_scale", UI.font_scale, ("small", "normal", "large"))
         self._animation_speed()
+        self.form.addRow(UI.auto_delay, self._spin("auto_delay", step=100, suffix=" ms"))
         self._check("reduced_motion", UI.reduced_motion)
+        self._check("retro_effect", UI.retro_effect)
         self._check("tooltips", UI.tooltips)
         self._check("confirm_before_verdict", UI.confirm_before)
         self._check("presentation_default", UI.presentation_default)
         self.form.addRow(editorial_rule())
         self.form.addRow(make_label(UI.puzzle_defaults, "eyebrow"))
-        self._spin("default_size", UI.default_size, *BOUNDS["default_size"], step=1)
+        self.form.addRow(UI.default_size, self._spin("default_size", step=1))
         self._choice("default_difficulty", UI.default_difficulty, ("easy", "medium", "hard"))
         if os.environ.get("GRIDUCTIVE_DEV") == "1":
             self.form.addRow(make_label(UI.developer, "eyebrow"))
-            self._spin("latency_ms", UI.latency, 0, 30000, 100)
+            self.form.addRow(UI.latency, self._spin("latency_ms", step=100))
         reset = make_button(UI.reset, "secondary")
         reset.clicked.connect(self.settings.reset)
         self.form.addRow(reset)
@@ -74,19 +75,22 @@ class SettingsPanel(QWidget):
         row = QHBoxLayout()
         row.setSpacing(SPACING[1])
         presets = SegmentedControl((("Off", 0), ("Fast", 125), ("Normal", 250), ("Slow", 500)))
-        spin = QSpinBox()
-        low, high = BOUNDS["animation_ms"]
-        spin.setRange(low, high)
-        spin.setSingleStep(25)
-        spin.setSuffix(" ms")
+        spin = self._spin("animation_ms", step=25, suffix=" ms")
         spin.setMinimumWidth(92)
-        presets.value_changed.connect(lambda value: self.settings.set("animation_ms", int(value)))
-        spin.valueChanged.connect(lambda value: self.settings.set("animation_ms", int(value)))
+        presets.value_changed.connect(self._select_animation_preset)
         self._speed_presets = presets
-        self.controls["animation_ms"] = spin
         row.addWidget(presets, 1)
         row.addWidget(spin)
         self.form.addRow(UI.animation_speed, row)
+
+    def _select_animation_preset(self, value: int) -> None:
+        # Off uses the existing motion flag so the last nonzero duration is retained.
+        if value == 0:
+            self.settings.set("reduced_motion", True)
+        else:
+            self.settings.set("animation_ms", value)
+            if self.settings.get("reduced_motion"):
+                self.settings.set("reduced_motion", False)
 
     def _records(self) -> QFrame:
         frame = panel()
@@ -106,13 +110,15 @@ class SettingsPanel(QWidget):
         direction = QBoxLayout.Direction.LeftToRight if event.size().width() >= 720 else QBoxLayout.Direction.TopToBottom
         self.columns.setDirection(direction)
 
-    def _spin(self, key: str, title: str, low: int, high: int, step: int) -> None:
+    def _spin(self, key: str, *, step: int, suffix: str = "") -> QSpinBox:
         widget = QSpinBox()
-        widget.setRange(low, high)
+        widget.setRange(*BOUNDS[key])
         widget.setSingleStep(step)
+        widget.setSuffix(suffix)
+        widget.setAlignment(Qt.AlignmentFlag.AlignCenter)
         widget.valueChanged.connect(lambda value: self.settings.set(key, value))
         self.controls[key] = widget
-        self.form.addRow(title, widget)
+        return widget
 
     def _check(self, key: str, title: str) -> None:
         widget = ToggleSwitch(title, settings=self.settings)
@@ -126,22 +132,29 @@ class SettingsPanel(QWidget):
         self.controls[key] = widget
         self.form.addRow(title, widget)
 
-    def _load(self, key: str = "", value: object = None) -> None:
+    def _load(self, key: str = "", _value: object = None) -> None:
+        reload_all = key in ("", "reset")
+        stop_motion = key in ("reset", "reduced_motion") and self.settings.get("reduced_motion")
         for name, widget in self.controls.items():
-            blocker = QSignalBlocker(widget)
+            if stop_motion and isinstance(widget, ToggleSwitch):
+                widget.finish_motion()
+            if not reload_all and name != key:
+                continue
             current = self.settings.get(name)
             if isinstance(widget, ToggleSwitch):
-                widget.setChecked(bool(current))
+                if widget.isChecked() != bool(current):
+                    with QSignalBlocker(widget):
+                        widget.setChecked(bool(current))
             elif isinstance(widget, QSpinBox):
-                widget.setValue(int(current))
+                with QSignalBlocker(widget):
+                    widget.setValue(int(current))
             elif isinstance(widget, SegmentedControl):
-                widget.set_value(current)
-            del blocker
-        if self._speed_presets is not None:
-            blocker = QSignalBlocker(self._speed_presets)
-            self._speed_presets.set_value(int(self.settings.get("animation_ms", 250)))
-            del blocker
-        self.refresh_best()
+                widget.set_value(str(current).lower() if name == "theme" else current)
+        if reload_all or key in ("animation_ms", "reduced_motion"):
+            duration = 0 if self.settings.get("reduced_motion") else int(self.settings.get("animation_ms", 250))
+            self._speed_presets.set_value(duration)
+        if reload_all:
+            self.refresh_best()
 
     def refresh_best(self) -> None:
         for size, label in zip(range(2, 8), self.best_labels):
@@ -151,6 +164,6 @@ class SettingsPanel(QWidget):
 
 class SettingsPage(AppPage):
     def __init__(self, settings: SettingsStore, parent: QWidget | None = None) -> None:
-        super().__init__(UI.settings, parent)
+        super().__init__(UI.settings, parent, settings=settings)
         self.panel = SettingsPanel(settings)
         self.body.addWidget(self.panel, 1)

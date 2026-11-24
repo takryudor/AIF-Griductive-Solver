@@ -50,6 +50,6 @@ class ResultDialog(RaisedDialog):
         layout.addLayout(actions)
 
     def _choose(self, action: str) -> None:
-        self.action.emit(action)
         if action != "export":
             self.accept()
+        self.action.emit(action)

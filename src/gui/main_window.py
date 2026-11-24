@@ -1,5 +1,6 @@
 """Navigation shell. Only GameController communicates with a game backend."""
 from __future__ import annotations
+from contextlib import contextmanager
 import hashlib
 import logging
 from pathlib import Path
@@ -13,6 +14,7 @@ from .core.settings_store import SettingsStore
 from .core.strings import UI
 from src.agent.gui_backend import AgentBackend
 from .pages.about_page import AboutPage
+from .pages.common import MenuPage
 from .pages.game_page import GamePage
 from .pages.how_to_play import HowToPlay
 from .pages.main_menu import MainMenu
@@ -22,11 +24,14 @@ from .services.face_repository import FaceRepository
 from .services.resources import resource_path
 from .services.screenshots import save_screenshot
 from .services.trace_export import export_trace
-from .theme.theme import DARK_THEME, DIALOG_DEPTH, LIGHT_THEME, NORMAL_MS, SPACING, THEME, Theme, set_active_theme
+from .theme.theme import (
+    CRT_TRANSITION_MS, DARK_THEME, DIALOG_DEPTH, LIGHT_THEME, NORMAL_MS, SPACING, THEME,
+    Theme, motion_duration, set_active_theme,
+)
 from .theme.stylesheet import build_palette, build_stylesheet
 from .widgets.confirm_dialog import ConfirmDialog
 from .widgets.result_dialog import ResultDialog
-from .widgets.motion import SurfaceFade
+from .widgets.motion import CRTTransition, SurfaceFade
 from .widgets.raised_dialog import RaisedDialog
 from .widgets.raised_surface import RaisedButton, RaisedPanel
 
@@ -52,14 +57,17 @@ class MainWindow(QMainWindow):
         self.controller = GameController(
             self.settings, backend if backend is not None else AgentBackend(), self
         )
-        self.current_page, self._back_page = "home", "home"
+        self.current_page = "home"
+        self._back_pages: list[str] = []
         self.pause_open = self._pending_auto = self._closing = False
         self.result_dialog: ResultDialog | None = None
         self._error_dialog: QMessageBox | None = None
         self._settings_dialog: QDialog | None = None
         self._fade: SurfaceFade | None = None
         self._notice_key: tuple | None = None
-        self._dialog_pauses: dict[QDialog, bool] = {}
+        self._modal_dialogs: set[QDialog] = set()
+        self._blocking_dialogs = 0
+        self._pending_result: dict | None = None
         self._build_pages()
         self._build_menus()
         self._wire_actions()
@@ -74,7 +82,7 @@ class MainWindow(QMainWindow):
         if hasattr(hints, "colorSchemeChanged"):
             hints.colorSchemeChanged.connect(lambda scheme: self._apply_settings("theme", "system"))
         self._apply_settings()
-        self.controller.set_paused(True)
+        self._sync_game_pause()
         if backend is not None:
             QTimer.singleShot(0, self.controller.initialize)
         if self.settings.get("presentation_default", False):
@@ -83,19 +91,19 @@ class MainWindow(QMainWindow):
     def _build_pages(self) -> None:
         self.stack = QStackedWidget()
         self.stack.setObjectName("central")
-        self.home = MainMenu(self.faces)
+        self._crt_transition = CRTTransition(self.stack)
+        self.home = MainMenu(self.faces, settings=self.preferences)
         self.select = PuzzleSelect(self.settings)
         self.game = GamePage(self.faces, self.preferences)
-        self.howto = HowToPlay()
+        self.howto = HowToPlay(settings=self.preferences)
         self.settings_page = SettingsPage(self.settings)
-        self.about = AboutPage()
+        self.about = AboutPage(settings=self.preferences)
         self.pages = {"home": self.home, "select": self.select, "game": self.game,
                       "howto": self.howto, "settings": self.settings_page, "about": self.about}
         for name, page in self.pages.items():
             page.setObjectName("homePage" if name == "home" else f"{name}Page")
             self.stack.addWidget(page)
         self.setCentralWidget(self.stack)
-        self._page_fades = {page: SurfaceFade(page, self.preferences, NORMAL_MS) for page in self.pages.values()}
 
     def _setup_window(self) -> None:
         self.setWindowTitle(f"{UI.title} · {UI.course}")
@@ -107,6 +115,7 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geometry)
         self.setAcceptDrops(True)
         self.statusBar().showMessage(UI.ready)
+        self.statusBar().hide()
         qt = QApplication.instance()
         if qt is not None:
             qt.installEventFilter(self)
@@ -192,6 +201,7 @@ class MainWindow(QMainWindow):
             page.back_requested.connect(self._go_back)
         game = self.game
         game.verdict_requested.connect(self.controller.apply_verdict)
+        game.popover_opened.connect(self._stop_auto_for_card)
         game.hint_requested.connect(self._hint)
         game.step_requested.connect(self.controller.manual_step)
         game.auto_requested.connect(self.controller.toggle_auto)
@@ -201,7 +211,6 @@ class MainWindow(QMainWindow):
         game.menu_requested.connect(self._toggle_pause)
         game.screenshot_requested.connect(self._screenshot)
         game.export_requested.connect(self._export)
-        game.toolbar.speed_changed.connect(self.controller.set_delay)
         game.paused_overlay.action.connect(self._pause_action)
         game.paused_overlay.size_changed.connect(self._change_size)
 
@@ -237,47 +246,75 @@ class MainWindow(QMainWindow):
         elif action == "quit":
             self.close()
 
-    def show_page(self, name: str) -> None:
+    def show_page(self, name: str, *, starting_puzzle: bool = False, remember_back: bool = True) -> None:
         if name == "game" and self.controller.state is None and not self.controller.busy:
             return
+        previous_page = self.current_page
+        self.current_page = name
+        if name != "select" and not starting_puzzle:
+            self._pending_auto = False
         self._close_active_dialogs()
         self.game.close_popover()
-        page_changed = name != self.current_page
+        page_changed = name != previous_page
+        previous = self.stack.currentWidget()
+        snapshot = None
+        duration = 0
         if page_changed:
-            self._back_page = self.current_page
+            if remember_back:
+                if name in ("home", "game"):
+                    self._back_pages.clear()
+                else:
+                    self._back_pages.append(previous_page)
             self.game.board.cancel_animations()
             self._stop_fade()
-        self.controller.set_paused(name != "game" or self.pause_open)
-        self.current_page = name
-        if name == "home" and not self.controller.busy:
-            self._pending_auto = False
-        self._shortcuts[0].setEnabled(name == "game" and not self.pause_open)
+            if (starting_puzzle and previous is self.select and name == "game"
+                    and previous.isVisible() and not self.isMinimized()):
+                duration = motion_duration(self.preferences, CRT_TRANSITION_MS)
+                if duration:
+                    snapshot = previous.grab()
+        self._sync_game_pause()
         if name == "select":
             self.select.sync_settings()
         self.stack.setCurrentWidget(self.pages[name])
+        if page_changed and isinstance(previous, MenuPage):
+            previous.retro_overlay.reset()
+        self.statusBar().setVisible(name != "home" and not self.preferences.presentation)
         if name == "settings":
             self.settings_page.panel.refresh_best()
-        if page_changed:
-            self._fade_in(self.pages[name])
+        if snapshot is not None:
+            self._crt_transition.start(snapshot, duration)
+        elif page_changed:
+            self._fade = SurfaceFade(self.pages[name], self.preferences, NORMAL_MS)
+            self._fade.show(.7)
         if name == "game" and self.pause_open:
             self.game.show_pause()
+        self._show_pending_result()
 
     def _go_back(self) -> None:
-        target = self._back_page if self._back_page != self.current_page else "home"
-        self.show_page(target)
-
-    def _fade_in(self, page: QWidget) -> None:
-        self._fade = self._page_fades[page]
-        self._fade.show(.7)
+        target = self._back_pages.pop() if self._back_pages else "home"
+        if target == "game" and self.controller.state is None and not self.controller.busy:
+            target = "home"
+        self.show_page(target, remember_back=False)
 
     def _stop_fade(self) -> None:
+        self._crt_transition.finish()
         if self._fade is not None:
             self._fade.finish()
+            self._fade.deleteLater()
             self._fade = None
 
     def resizeEvent(self, event) -> None:
         self._stop_fade()
         super().resizeEvent(event)
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "stack"):
+            if self.isMinimized():
+                self._stop_fade()
+            page = self.stack.currentWidget()
+            if isinstance(page, MenuPage):
+                page.sync_retro()
 
     def hideEvent(self, event) -> None:
         self._stop_fade()
@@ -295,9 +332,8 @@ class MainWindow(QMainWindow):
             return
         self.pause_open = False
         self.game.hide_pause()
-        self.controller.set_paused(False)
         if self.controller.new_game(size, self._seed_value(seed), difficulty):
-            self.show_page("game")
+            self.show_page("game", starting_puzzle=True)
 
     def _state_changed(self, state: PublicState) -> None:
         self.game.render_state(state)
@@ -307,11 +343,12 @@ class MainWindow(QMainWindow):
             notice = UI.extra_size.format(size=state.size) if state.size not in (3, 4, 5) else UI.ready
             self.statusBar().showMessage(notice, 7000)
             self._notice_key = key
-        if self._pending_auto:
+        if self._pending_auto and self.current_page == "game":
             self._pending_auto = False
             QTimer.singleShot(0, self.controller.toggle_auto)
 
     def _session_started(self) -> None:
+        self._pending_result = None
         self.game.trace.clear()
         self.game.clear_highlight()
         self.game.banner.show_status("INFO", UI.ready)
@@ -342,6 +379,10 @@ class MainWindow(QMainWindow):
             self._resume()
         self.controller.hint()
 
+    def _stop_auto_for_card(self) -> None:
+        if self.controller.auto_timer.isActive():
+            self.controller.stop_auto()
+
     def _restart(self) -> None:
         if self.controller.state is None or self.controller.busy or not self._confirm_discard():
             return
@@ -357,15 +398,13 @@ class MainWindow(QMainWindow):
             self._resume()
         else:
             self.pause_open = True
-            self._shortcuts[0].setEnabled(False)
-            self.controller.set_paused(True)
+            self._sync_game_pause()
             self.game.show_pause()
 
     def _resume(self) -> None:
         self.pause_open = False
-        self._shortcuts[0].setEnabled(self.current_page == "game")
         self.game.hide_pause()
-        self.controller.set_paused(self.current_page != "game")
+        self._sync_game_pause()
 
     def _pause_action(self, action: str) -> None:
         callbacks = {"resume": self._resume, "restart": self._restart, "hint": self._hint,
@@ -397,10 +436,10 @@ class MainWindow(QMainWindow):
     def _escape(self) -> None:
         if self.game.close_popover():
             return
-        if self.pause_open:
-            self._resume()
-        elif self.current_page != "game":
+        if self.current_page != "game":
             self._go_back()
+        elif self.pause_open:
+            self._resume()
         elif self.game.board.has_highlight:
             self.game.clear_highlight()
         else:
@@ -417,8 +456,14 @@ class MainWindow(QMainWindow):
         stats = self.controller.stats.snapshot()
         self.settings.record_best(state.size, float(stats["elapsed"]))
         stats.update(size=state.size, best_time=f"{self.settings.best_time(state.size):.1f}s")
-        if self.result_dialog is not None:
-            self.result_dialog.close()
+        self._pending_result = stats
+        self._show_pending_result()
+
+    def _show_pending_result(self) -> None:
+        if (self._pending_result is None or self._closing or self.current_page != "game"
+                or self.controller.busy or self._modal_dialogs or self._blocking_dialogs):
+            return
+        stats, self._pending_result = self._pending_result, None
         self.result_dialog = ResultDialog(stats, self, settings=self.preferences)
         self.result_dialog.action.connect(self._result_action)
         self._open_modal(self.result_dialog)
@@ -438,23 +483,19 @@ class MainWindow(QMainWindow):
         if self.controller.busy:
             return
         if not path:
-            paused = self._pause_for_dialog()
-            try:
+            with self._pause_for_dialog():
                 puzzles = Path(__file__).resolve().parents[2] / "data" / "puzzles"
                 directory = puzzles if puzzles.is_dir() else Path.cwd()
                 path, _ = QFileDialog.getOpenFileName(
                     self, UI.load_puzzle, str(directory), UI.puzzle_filter
                 )
-            finally:
-                self._restore_dialog_pause(paused)
         if not path or not self._confirm_discard():
             return
         self.pause_open = False
         self.game.hide_pause()
-        self.controller.set_paused(False)
         self.game.board.cancel_animations()
         if self.controller.load(path):
-            self.show_page("game")
+            self.show_page("game", starting_puzzle=True)
 
     def save_screenshot(self, path: Path | None = None) -> Path:
         if self.controller.state is None:
@@ -471,11 +512,8 @@ class MainWindow(QMainWindow):
             self._show_error(str(exc))
 
     def _export(self) -> None:
-        paused = self._pause_for_dialog()
-        try:
+        with self._pause_for_dialog():
             path, _ = QFileDialog.getSaveFileName(self, UI.export_trace, "griductive-trace.txt", UI.trace_filter)
-        finally:
-            self._restore_dialog_pause(paused)
         if path:
             try:
                 destination = export_trace(self.game.trace.entries, path)
@@ -487,13 +525,12 @@ class MainWindow(QMainWindow):
         state = self.controller.state
         if state is None or state.terminal is not None:
             return True
-        paused = self._pause_for_dialog()
         dialog = ConfirmDialog(parent=self, settings=self.preferences)
-        try:
-            return dialog.exec() == QDialog.DialogCode.Accepted
-        finally:
-            dialog.deleteLater()
-            self._restore_dialog_pause(paused)
+        with self._pause_for_dialog():
+            try:
+                return dialog.exec() == QDialog.DialogCode.Accepted
+            finally:
+                dialog.deleteLater()
 
     def _return_home(self) -> None:
         if self._confirm_discard():
@@ -538,6 +575,9 @@ class MainWindow(QMainWindow):
 
     def _show_error(self, message: str) -> None:
         logging.getLogger(__name__).error("%s", message)
+        if self.current_page == "game" and self.controller.busy:
+            self._pending_auto = False
+        self._crt_transition.finish()
         if self.current_page == "game" and self.controller.state is None:
             self.show_page("home")
         box = QMessageBox(QMessageBox.Icon.Critical, UI.error, message, QMessageBox.StandardButton.Ok, self)
@@ -545,31 +585,46 @@ class MainWindow(QMainWindow):
         self._error_dialog = box
         self._open_modal(box)
 
-    def _pause_for_dialog(self) -> bool:
-        paused = self.controller.paused
-        self.controller.set_paused(True)
-        return paused
+    def _sync_game_pause(self) -> None:
+        if self._closing:
+            return
+        paused = (self.current_page != "game" or self.pause_open
+                  or bool(self._modal_dialogs) or self._blocking_dialogs > 0)
+        if paused != self.controller.paused:
+            self.controller.set_paused(paused)
+        self._shortcuts[0].setEnabled(not paused)
 
-    def _restore_dialog_pause(self, paused: bool) -> None:
-        if not self._closing:
-            self.controller.set_paused(paused or self.current_page != "game" or self.pause_open)
+    @contextmanager
+    def _pause_for_dialog(self):
+        self._blocking_dialogs += 1
+        self._sync_game_pause()
+        try:
+            yield
+        finally:
+            self._blocking_dialogs -= 1
+            self._sync_game_pause()
+            self._show_pending_result()
 
     def _open_modal(self, dialog: QDialog) -> None:
-        self._dialog_pauses[dialog] = self._pause_for_dialog()
+        self._modal_dialogs.add(dialog)
+        self._sync_game_pause()
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.finished.connect(self._dialog_finished)
         dialog.show()
 
     def _dialog_finished(self, result: int) -> None:
         dialog = self.sender()
-        paused = self._dialog_pauses.pop(dialog, True)
+        if dialog not in self._modal_dialogs:
+            return
+        self._modal_dialogs.remove(dialog)
         if dialog is self.result_dialog:
             self.result_dialog = None
         if dialog is self._error_dialog:
             self._error_dialog = None
         if dialog is self._settings_dialog:
             self._settings_dialog = None
-        self._restore_dialog_pause(paused)
+        self._sync_game_pause()
+        self._show_pending_result()
 
     def _busy_changed(self, busy: bool) -> None:
         self.game.set_busy(busy)
@@ -580,6 +635,7 @@ class MainWindow(QMainWindow):
         else:
             self._busy_delay.stop()
             self.game.busy_overlay.hide()
+            self._show_pending_result()
 
     def _show_busy(self) -> None:
         if self.controller.busy and self.current_page == "game":
@@ -608,43 +664,53 @@ class MainWindow(QMainWindow):
         lum = (0.2126 * bg_col.red() + 0.7152 * bg_col.green() + 0.0722 * bg_col.blue()) / 255.0
         return DARK_THEME if lum < 0.4 else LIGHT_THEME
 
-    def _apply_settings(self, key: str = "", value: object = None) -> None:
-        active_theme = self._resolve_theme()
-        theme_changed = (THEME.current.name != active_theme.name)
-        set_active_theme(active_theme)
-        if theme_changed:
-            self.faces.clear_scaled()
-        if theme_changed or key in ("theme", "animation_ms", "reduced_motion", "font_scale", "reset", ""):
+    def _apply_settings(self, key: str = "", _value: object = None) -> None:
+        if key in ("auto_delay", "reset", ""):
+            self.controller.set_delay(int(self.settings.get("auto_delay", 600)))
+        if key in ("default_size", "default_difficulty", "seed", "reset"):
+            self.select.sync_settings()
+
+        restyle = key in ("", "reset", "theme", "font_scale")
+        motion_changed = key in ("animation_ms", "reduced_motion")
+        if restyle or motion_changed:
             self._stop_fade()
             self.game.board.cancel_animations()
             if self.result_dialog is not None:
                 self.result_dialog.apply_settings()
-        self.setPalette(build_palette(active_theme))
-        self.setStyleSheet(build_stylesheet(active_theme, font_scale=str(self.preferences.get("font_scale", "normal"))))
-        for page in (self.home, self.select, self.settings_page, self.howto, self.about):
-            page.apply_theme()
-        self.game.apply_settings()
-        for scale, action in self._font_actions.items():
-            action.setChecked(self.settings.get("font_scale", "normal") == scale)
-        for mode, action in getattr(self, "_theme_actions", {}).items():
-            action.setChecked(str(self.settings.get("theme", "system")).lower() == mode)
-        if hasattr(self.game.toolbar, "apply_settings"):
-            self.game.toolbar.apply_settings()
-        if key in ("auto_delay", "reset", ""):
-            delay = int(self.settings.get("auto_delay", 600))
-            self.controller.set_delay(delay)
-            self.game.toolbar.speed_slider.setValue(delay)
-        if key in ("default_size", "default_difficulty", "seed", "reset"):
-            self.select.sync_settings()
-        if self.preferences.get("reduced_motion", False):
-            self._stop_fade()
+
+        if restyle:
+            self._apply_appearance()
+        elif motion_changed or key == "retro_effect":
+            for page in self.pages.values():
+                if isinstance(page, MenuPage):
+                    page.sync_retro()
+
+        if restyle or motion_changed or key == "tooltips":
+            self.game.apply_settings()
+
+    def _apply_appearance(self) -> None:
+        theme = self._resolve_theme()
+        if THEME.current is not theme:
+            self.faces.clear_scaled()
+        set_active_theme(theme)
+        self.setPalette(build_palette(theme))
+        self.setStyleSheet(build_stylesheet(theme, font_scale=str(self.preferences.get("font_scale", "normal"))))
+        for page in self.pages.values():
+            if isinstance(page, MenuPage):
+                page.apply_theme()
+        scale = self.settings.get("font_scale", "normal")
+        mode = str(self.settings.get("theme", "system")).lower()
+        for value, action in self._font_actions.items():
+            action.setChecked(scale == value)
+        for value, action in self._theme_actions.items():
+            action.setChecked(mode == value)
 
     def toggle_presentation(self) -> None:
         self.preferences.presentation = not self.preferences.presentation
         active = self.preferences.presentation
         self.actions["presentation"].setChecked(active)
         self.menuBar().setVisible(not active)
-        self.statusBar().setVisible(not active)
+        self.statusBar().setVisible(not active and self.current_page != "home")
         self.game.set_presentation(active)
         self._apply_settings()
         self.showFullScreen() if active else self.showNormal()
@@ -679,6 +745,8 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self._closing = True
+        for dialog in tuple(self._modal_dialogs):
+            dialog.close()
         self._stop_fade()
         self._busy_delay.stop()
         self.game.board.cancel_animations()

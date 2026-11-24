@@ -8,14 +8,19 @@ from typing import Any
 from PySide6.QtCore import QEasingCurve
 from PySide6.QtGui import QFont, QFontDatabase
 
-CARD_RADIUS, PANEL_RADIUS, INPUT_RADIUS, PILL_RADIUS = 12, 16, 10, 999
+CARD_RADIUS, PANEL_RADIUS, INPUT_RADIUS, BUTTON_RADIUS = 2, 3, 2, 3
 BUTTON_DEPTH, CARD_DEPTH, PANEL_DEPTH, DIALOG_DEPTH = 4, 4, 6, 8
 SPACING = (4, 8, 12, 16, 24, 32)
 MIN_TEXT, META_TEXT, BODY_TEXT, SECTION_TEXT, TITLE_TEXT, HERO_TEXT = 11, 12, 14, 18, 32, 56
+MENU_TITLE_RANGE, MENU_PAGE_TITLE_TEXT, MENU_ITEM_TEXT = (48, 140), 44, 16
 PRESS_MS, FAST_MS, NORMAL_MS, FLIP_MS = 80, 120, 220, 420
+CRT_OFF_MS, CRT_HOLD_MS, CRT_FADE_MS = 200, 300, 350
+CRT_FLASH_MS = 46
+CRT_TRANSITION_MS = CRT_OFF_MS + CRT_HOLD_MS + CRT_FADE_MS
 MOTION_REFERENCE_MS = 250
 ENTER_EASING = QEasingCurve.Type.OutCubic
 FLIP_EASING = QEasingCurve.Type.InOutCubic
+FONT_SCALES = {"small": 0.9, "normal": 1.0, "large": 1.12}
 FONT_STACKS = {
     "serif": ("Georgia", "Noto Serif", "DejaVu Serif"),
     "sans": ("Inter", "Segoe UI", "Noto Sans", "Helvetica Neue", "DejaVu Sans"),
@@ -24,6 +29,8 @@ FONT_STACKS = {
 LETTER_SPACING = 1.3
 # Stroke shared by the two palette-independent SVG input chevrons.
 CONTROL_GLYPH = "#807468"
+RETRO_FRINGE = ("#B94A66", "#56A6A8")
+CRT_BLACK, CRT_LINE, CRT_FLARE = "#0A0808", "#FFF9F3", "#DDB28F"
 
 
 @cache
@@ -227,8 +234,8 @@ DARK_THEME = _editorial_theme(
     hidden="#302A27", border="#8D8077", divider="#4B423D", text="#F1EAE2",
     secondary="#B3A99F", faint="#ACA39A", accent="#F4938B", on_accent="#2A1512",
     accent_hover="#FFAAA2", focus="#F4938B", accent_border="#9F645C", accent_edge="#B85A54",
-    button="#3A3330", button_hover="#3E3632", button_edge="#1A1513",
-    card_hidden_edge="#1A1513", panel_edge="#181311", disabled="#3F3733",
+    button="#3A3330", button_hover="#3E3632", button_edge="#100C0A",
+    card_hidden_edge="#100C0A", panel_edge="#100C0A", disabled="#3F3733",
     innocent=("#1F3B2E", "#5CBF8E", "#D4EEE0"),
     criminal=("#3E1721", "#CB466E", "#F8D5DC"),
     warning="#3D311A", hint="#E3B04B", comparison=("#6DB4E0", "#B79CF0"),

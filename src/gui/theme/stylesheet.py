@@ -7,8 +7,8 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 from .theme import (
-    BODY_TEXT, HERO_TEXT, INPUT_RADIUS, META_TEXT, MIN_TEXT, PANEL_RADIUS,
-    PILL_RADIUS, SECTION_TEXT, SPACING, THEME, TITLE_TEXT, Theme, font_family,
+    BODY_TEXT, BUTTON_RADIUS, FONT_SCALES, HERO_TEXT, INPUT_RADIUS, MENU_PAGE_TITLE_TEXT,
+    META_TEXT, MIN_TEXT, PANEL_RADIUS, SECTION_TEXT, SPACING, THEME, TITLE_TEXT, Theme, font_family,
 )
 
 
@@ -34,7 +34,7 @@ def build_palette(theme: Theme) -> QPalette:
 
 def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     p = theme
-    scale = {"small": .9, "normal": 1.0, "large": 1.12}.get(font_scale, 1.0)
+    scale = FONT_SCALES.get(font_scale, 1.0)
     body, meta, section, title, hero = (
         max(MIN_TEXT, round(size * scale))
         for size in (BODY_TEXT, META_TEXT, SECTION_TEXT, TITLE_TEXT, HERO_TEXT)
@@ -42,9 +42,6 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     sans, serif, mono = (font_family(role) for role in ("sans", "serif", "mono"))
     xs, sm, md, lg, _, _ = SPACING
     icons = Path(__file__).resolve().parent.as_posix()
-    # Qt's stylesheet renderer discards oversized radii instead of clamping them.
-    pill = min(PILL_RADIUS, (body + 2 * xs + 4) // 2)
-
     return f"""
     QWidget {{ color: {p.text}; font-family: "{sans}"; font-size: {body}px; }}
     QMainWindow, QWidget#central, QStackedWidget {{ background: {p.bg}; }}
@@ -70,10 +67,11 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
         background: {p.surface_raised}; border: 1px solid {p.border}; border-radius: {PANEL_RADIUS}px;
     }}
     QLabel {{ background: transparent; border: none; }}
-    QLabel#pageTitle, QLabel#heroTitle, QLabel#gameTitle, QLabel#sectionTitle, QLabel#dialogTitle {{
+    QLabel#pageTitle, QLabel#menuPageTitle, QLabel#heroTitle, QLabel#gameTitle, QLabel#sectionTitle, QLabel#dialogTitle {{
         font-family: "{serif}"; font-weight: 600; color: {p.text};
     }}
     QLabel#pageTitle {{ font-size: {title}px; }}
+    QLabel#menuPageTitle {{ font-size: {round(MENU_PAGE_TITLE_TEXT * scale)}px; }}
     QLabel#heroTitle {{ font-size: {hero}px; }}
     QLabel#gameTitle {{ font-size: {section + 3}px; }}
     QLabel#sectionTitle {{ font-size: {section}px; }}
@@ -86,7 +84,7 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     QLabel#gameTimer {{ color: {p.text}; font-size: {body}px; font-weight: 700; }}
     QPushButton {{
         background: {p.accent}; color: {p.on_accent}; border: 2px solid {p.accent_border};
-        border-radius: {pill}px; padding: {xs}px {md}px; font-weight: 600;
+        border-radius: {BUTTON_RADIUS}px; padding: {xs}px {md}px; font-weight: 600;
     }}
     QPushButton:hover {{ background: {p.primary_hover}; }}
     QPushButton:pressed {{ background: {p.accent}; border-color: {p.on_accent}; }}
@@ -111,7 +109,7 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
         border-style: dashed; border-color: {p.focus};
     }}
     QPushButton[compact="true"] {{
-        padding: {xs}px {sm}px; font-size: {meta}px; border-radius: {min(PILL_RADIUS, 11)}px;
+        padding: {xs}px {sm}px; font-size: {meta}px; border-radius: {INPUT_RADIUS}px;
     }}
     QPushButton:disabled {{
         background: {p.disabled}; border-color: {p.border}; color: {p.text_faint};
@@ -130,7 +128,7 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
         border-radius: {INPUT_RADIUS}px; padding: {xs}px {sm}px; min-height: 20px;
         selection-background-color: {p.accent}; selection-color: {p.on_accent};
     }}
-    QSpinBox, QComboBox {{ padding-right: 26px; }}
+    QSpinBox, QComboBox {{ padding-left: 26px; padding-right: 26px; }}
     QSpinBox::up-button, QSpinBox::down-button, QComboBox::drop-down {{
         subcontrol-origin: border; width: 24px; border: none; background: transparent;
     }}
@@ -150,13 +148,13 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     QMenu::item:selected, QMenuBar::item:selected {{ background: {p.accent}; color: {p.on_accent}; }}
     QMenuBar, QStatusBar {{ background: {p.surface}; color: {p.text}; }}
     QProgressBar {{
-        background: {p.progress_track}; border: 1px solid {p.border}; border-radius: 4px;
+        background: {p.progress_track}; border: 1px solid {p.border}; border-radius: 1px;
         min-height: 6px; max-height: 6px;
     }}
-    QProgressBar::chunk {{ background: {p.progress_fill}; border-radius: 3px; }}
+    QProgressBar::chunk {{ background: {p.progress_fill}; border-radius: 1px; }}
     QSlider::groove:horizontal {{ height: 4px; background: {p.border}; border-radius: 2px; }}
     QSlider::handle:horizontal {{
-        width: 14px; margin: -5px 0; background: {p.accent}; border: 1px solid {p.accent_border}; border-radius: 6px;
+        width: 14px; margin: -5px 0; background: {p.accent}; border: 1px solid {p.accent_border}; border-radius: 1px;
     }}
     QSlider:focus::handle:horizontal {{ border: 2px dashed {p.on_accent}; }}
     QListWidget {{
@@ -178,7 +176,7 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     }}
     QScrollArea {{ background: transparent; border: none; }}
     QScrollBar:vertical {{ background: {p.bg}; width: 8px; margin: 0; }}
-    QScrollBar::handle:vertical {{ background: {p.border}; border-radius: 4px; min-height: 24px; }}
+    QScrollBar::handle:vertical {{ background: {p.border}; border-radius: 1px; min-height: 24px; }}
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
     QToolTip {{ background: {p.surface_raised}; color: {p.text}; border: 1px solid {p.border}; padding: {xs}px; }}
     QMessageBox, QDialog {{ background: {p.surface_raised}; color: {p.text}; }}
@@ -196,7 +194,7 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     }}
     QCheckBox {{ spacing: {sm}px; color: {p.text}; }}
     QCheckBox::indicator {{
-        width: 14px; height: 14px; border: 1px solid {p.border}; border-radius: 4px;
+        width: 14px; height: 14px; border: 1px solid {p.border}; border-radius: 1px;
         background: {p.surface_raised};
     }}
     QCheckBox::indicator:checked {{ background: {p.accent}; border: 3px double {p.on_accent}; }}

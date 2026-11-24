@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor, QPaintEvent, QPainter, QPainterPath, QPalette,
 from PySide6.QtWidgets import QApplication, QFrame, QPushButton, QStyle, QStyleOptionButton, QWidget
 
 from src.gui.theme.theme import (
-    BUTTON_DEPTH, DIALOG_DEPTH, ENTER_EASING, PANEL_DEPTH, PANEL_RADIUS, PILL_RADIUS,
+    BUTTON_DEPTH, DIALOG_DEPTH, ENTER_EASING, PANEL_DEPTH, PANEL_RADIUS, BUTTON_RADIUS,
     PRESS_MS, THEME, motion_duration,
 )
 
@@ -35,7 +35,7 @@ class RaisedSurface:
         geometry = (width, height, self.radius, inset)
         if geometry != self._geometry:
             self._geometry = geometry
-            radius = min(self.radius, width / 2 - inset, height / 2 - inset)
+            radius = max(0.0, min(self.radius, width / 2 - inset, height / 2 - inset))
             self._path = QPainterPath()
             self._path.addRoundedRect(QRectF(inset, inset, width - 2 * inset, height - 2 * inset), radius, radius)
             self._edge_path = QPainterPath()
@@ -99,8 +99,8 @@ class RaisedButton(QPushButton):
         super().__init__(text, parent)
         self.setProperty("raisedButton", True)
         self._settings = settings
-        self._surface = RaisedSurface(PILL_RADIUS)
-        self._focus = RaisedSurface(PILL_RADIUS)
+        self._surface = RaisedSurface(BUTTON_RADIUS)
+        self._focus = RaisedSurface(BUTTON_RADIUS)
         self._offset = 0.0
         self._hovered = False
         self._keyboard_focus = False
@@ -109,7 +109,7 @@ class RaisedButton(QPushButton):
         self._press_animation.valueChanged.connect(self._set_offset)
         self.pressed.connect(self._sync_offset)
         self.released.connect(self._sync_offset)
-        self.toggled.connect(self._sync_offset)
+        self.toggled.connect(lambda checked: self._sync_offset())
 
     def sizeHint(self) -> QSize:
         return super().sizeHint() + QSize(0, BUTTON_DEPTH + 4)
@@ -121,13 +121,13 @@ class RaisedButton(QPushButton):
         super().enterEvent(event)
         self._hovered = True
         if not self.isDown():
-            self._sync_offset(animate=False)
+            self._sync_offset()
 
     def leaveEvent(self, event) -> None:
         super().leaveEvent(event)
         self._hovered = False
         if not self.isDown():
-            self._sync_offset(animate=False)
+            self._sync_offset()
 
     def focusInEvent(self, event) -> None:
         super().focusInEvent(event)
@@ -166,7 +166,7 @@ class RaisedButton(QPushButton):
         settings = self._settings
         if settings is None:
             settings = getattr(self.window(), "preferences", None)
-        duration = motion_duration(settings, PRESS_MS) if animate else 0
+        duration = motion_duration(settings, PRESS_MS) if animate and not self.isDown() else 0
         if duration and self._offset != offset:
             self._press_animation.setDuration(duration)
             self._press_animation.setStartValue(self._offset)

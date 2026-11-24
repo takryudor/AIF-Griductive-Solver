@@ -7,7 +7,7 @@ from PySide6.QtCore import QByteArray, QObject, QSettings, Signal
 DEFAULTS = MappingProxyType({"animation_ms": 250, "auto_delay": 250, "reduced_motion": False,
     "font_scale": "normal", "tooltips": True, "confirm_before_verdict": False,
     "presentation_default": False, "default_size": 3, "default_difficulty": "easy",
-    "seed": "42", "latency_ms": 0, "theme": "system"})
+    "seed": "42", "latency_ms": 0, "theme": "system", "retro_effect": True})
 BOUNDS = MappingProxyType({"animation_ms": (80, 1000), "auto_delay": (100, 2000),
                           "default_size": (3, 5), "latency_ms": (0, 30000)})
 

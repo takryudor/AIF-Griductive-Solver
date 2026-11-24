@@ -1,19 +1,20 @@
 """Tactile toggle switches and segmented controls for Settings."""
 from __future__ import annotations
 
+from math import pi, sin
 from typing import Any
 
-from PySide6.QtCore import QRectF, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QPaintEvent, QPainter, QPen
 from PySide6.QtWidgets import QAbstractButton, QFrame, QHBoxLayout, QSizePolicy, QWidget
 
 from src.gui.theme.theme import (
-    ENTER_EASING, FAST_MS, INPUT_RADIUS, SPACING, THEME, motion_duration,
+    FAST_MS, INPUT_RADIUS, SPACING, THEME, motion_duration,
 )
 
 
 class ToggleSwitch(QAbstractButton):
-    """Accessible pill toggle switch with optional inline label."""
+    """Accessible toggle switch with optional inline label."""
 
     _keyboard_focus_reasons = (
         Qt.FocusReason.TabFocusReason,
@@ -31,7 +32,7 @@ class ToggleSwitch(QAbstractButton):
         self._pos = 0.0
         self._keyboard_focus = False
         self._anim = QVariantAnimation(self)
-        self._anim.setEasingCurve(ENTER_EASING)
+        self._anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self._anim.valueChanged.connect(self._set_pos)
         self.toggled.connect(self._on_toggled)
 
@@ -46,17 +47,30 @@ class ToggleSwitch(QAbstractButton):
         self._pos = float(value)
         self.update()
 
+    def checkStateSet(self) -> None:
+        super().checkStateSet()
+        if self.signalsBlocked():
+            self.finish_motion()
+
+    def finish_motion(self) -> None:
+        self._anim.stop()
+        self._set_pos(float(self.isChecked()))
+
+    def hideEvent(self, event) -> None:
+        self.finish_motion()
+        super().hideEvent(event)
+
     def _on_toggled(self, checked: bool) -> None:
         target = 1.0 if checked else 0.0
-        self._anim.stop()
         duration = motion_duration(self._settings, FAST_MS)
-        if duration and self.isVisible():
+        if duration and self.isVisible() and self._pos != target:
+            self._anim.stop()
             self._anim.setDuration(duration)
             self._anim.setStartValue(self._pos)
             self._anim.setEndValue(target)
             self._anim.start()
         else:
-            self._set_pos(target)
+            self.finish_motion()
 
     def focusInEvent(self, event) -> None:
         super().focusInEvent(event)
@@ -100,7 +114,9 @@ class ToggleSwitch(QAbstractButton):
         knob_color = THEME.on_accent if checked else THEME.text_faint
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(knob_color))
-        painter.drawEllipse(QRectF(knob_x, knob_y, knob_d, knob_d))
+        stretch = knob_d * 0.12 * sin(pi * self._pos)
+        knob = QRectF(knob_x, knob_y, knob_d, knob_d)
+        painter.drawEllipse(knob.adjusted(-stretch / 2, 0, stretch / 2, 0))
 
         if self.text():
             painter.setFont(self.font())
@@ -135,6 +151,11 @@ class _SegmentButton(QAbstractButton):
         fm = QFontMetrics(self.font())
         return QSize(fm.horizontalAdvance(self.text()) + 22, max(28, fm.height() + 10))
 
+    def minimumSizeHint(self) -> QSize:
+        fm = QFontMetrics(self.font())
+        width = fm.horizontalAdvance(self.text()) + 14
+        return QSize(width, self.sizeHint().height())
+
     def enterEvent(self, event) -> None:
         super().enterEvent(event)
         self._hovered = True
@@ -160,7 +181,7 @@ class _SegmentButton(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
-        radius = max(4.0, INPUT_RADIUS - 3.0)
+        radius = INPUT_RADIUS
         if self.isChecked():
             fill = THEME.primary_hover if self._hovered else THEME.accent
             fg = THEME.on_accent

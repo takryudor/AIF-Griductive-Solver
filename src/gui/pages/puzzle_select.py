@@ -2,13 +2,30 @@
 from __future__ import annotations
 import secrets
 from PySide6.QtCore import QRectF, QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QComboBox, QFormLayout, QFrame, QHBoxLayout, QLineEdit, QSlider, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QPainter, QPalette, QPen
+from PySide6.QtWidgets import (
+    QComboBox, QFormLayout, QFrame, QHBoxLayout, QLineEdit, QSlider, QSpinBox, QStyle,
+    QStyleOptionComboBox, QStylePainter, QVBoxLayout, QWidget,
+)
 from .common import AppPage, make_button, make_label, panel
 from ..core.settings_store import BOUNDS, SettingsStore
 from ..core.strings import UI
-from ..theme.theme import SPACING, THEME
+from ..theme.theme import INPUT_RADIUS, SPACING, THEME
 from ..widgets.line_icons import line_icon
+
+
+class _DifficultyComboBox(QComboBox):
+    def paintEvent(self, event) -> None:
+        # Paint the native frame and arrow, then center the selected label.
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        painter = QStylePainter(self)
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
+        rect = self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
+                                           QStyle.SubControl.SC_ComboBoxEditField, self)
+        text = option.fontMetrics.elidedText(option.currentText, Qt.TextElideMode.ElideRight, rect.width())
+        painter.drawItemText(rect, Qt.AlignmentFlag.AlignCenter, option.palette, self.isEnabled(),
+                             text, QPalette.ColorRole.ButtonText)
 
 
 class GridPreview(QWidget):
@@ -34,7 +51,7 @@ class GridPreview(QWidget):
                 painter.setPen(QPen(QColor(THEME.focus if face_up else THEME.border), 1))
                 painter.setBrush(QColor(THEME.surface_raised if face_up else THEME.card_hidden))
                 rect = QRectF(x + col * unit + 2, y + row * unit + 2, unit - 4, unit - 4)
-                painter.drawRoundedRect(rect, 4, 4)
+                painter.drawRoundedRect(rect, INPUT_RADIUS, INPUT_RADIUS)
 
 
 class PuzzleSelect(AppPage):
@@ -42,7 +59,7 @@ class PuzzleSelect(AppPage):
     load_requested = Signal()
 
     def __init__(self, settings: SettingsStore, parent: QWidget | None = None) -> None:
-        super().__init__(UI.puzzle_select, parent)
+        super().__init__(UI.puzzle_select, parent, settings=settings)
         self.settings = settings
         self.body.addLayout(self._presets())
         self.body.addWidget(self._custom())
@@ -81,6 +98,7 @@ class PuzzleSelect(AppPage):
         form.addRow(make_label(UI.custom_game, "sectionTitle"))
         self.size_spin = QSpinBox()
         self.size_spin.setRange(*BOUNDS["default_size"])
+        self.size_spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.size_spin.setValue(int(self.settings.get("default_size", 3)))
         self.size_slider = QSlider(Qt.Orientation.Horizontal)
         self.size_slider.setRange(*BOUNDS["default_size"])
@@ -91,11 +109,14 @@ class PuzzleSelect(AppPage):
         sizes.addWidget(self.size_slider)
         sizes.addWidget(self.size_spin)
         form.addRow(UI.grid_size, sizes)
-        self.difficulty = QComboBox()
+        self.difficulty = _DifficultyComboBox()
         self.difficulty.addItems([UI.easy, UI.medium, UI.hard])
+        for index in range(self.difficulty.count()):
+            self.difficulty.setItemData(index, Qt.AlignmentFlag.AlignCenter, Qt.ItemDataRole.TextAlignmentRole)
         self.difficulty.setCurrentText(str(self.settings.get("default_difficulty", "easy")).title())
         form.addRow(UI.difficulty, self.difficulty)
         self.seed = QLineEdit(str(self.settings.get("seed", "42")))
+        self.seed.setAlignment(Qt.AlignmentFlag.AlignCenter)
         random_button = make_button(UI.random, "secondary")
         random_button.clicked.connect(lambda: self.seed.setText(str(secrets.randbelow(10**9))))
         seed_row = QHBoxLayout()

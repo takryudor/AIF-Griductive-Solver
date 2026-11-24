@@ -24,6 +24,7 @@ from src.gui.theme.contrast import contrast_ratio
 from src.gui.theme.theme import DARK_THEME, LIGHT_THEME, THEME, set_active_theme
 from src.gui.widgets.card_widget import CardWidget
 from src.gui.widgets.confirm_dialog import ConfirmDialog
+from src.gui.widgets.home_hero import HomeHero
 from src.gui.widgets.raised_dialog import _DialogScrim
 from src.gui.widgets.result_dialog import ResultDialog
 from src.gui.widgets.segmented_control import SegmentedControl, ToggleSwitch
@@ -199,22 +200,17 @@ def test_settings_toggle_and_segmented_preserve_store_keys(app, tmp_path: Path):
         panel.close()
 
 
-def test_home_hero_is_non_focusable_and_hides_when_narrow(app, tmp_path: Path):
+def test_sample_home_hero_stays_available_but_out_of_the_title_menu(app, tmp_path: Path):
     store = SettingsStore(tmp_path / "settings.ini")
     mw = MainWindow(settings=store)
-    mw.resize(1280, 800)
     mw.show()
     app.processEvents()
     try:
-        hero = mw.home.hero
-        assert hero.focusPolicy() == Qt.FocusPolicy.NoFocus
-        assert hero.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        assert hero.isVisible()
-        mw.resize(1000, 680)
-        app.processEvents()
-        assert not hero.isVisible()
+        assert mw.home.findChild(HomeHero) is None
+        sample = HomeHero()
+        assert sample.focusPolicy() == Qt.FocusPolicy.NoFocus
+        assert sample.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     finally:
-        mw._closing = True
         mw.close()
 
 

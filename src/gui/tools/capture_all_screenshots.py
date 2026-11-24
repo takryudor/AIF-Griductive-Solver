@@ -32,7 +32,8 @@ def capture(widget, name: str, output: Path, *, settle: bool = True) -> Path:
     return save_screenshot(widget, output / f"{name}.png")
 
 
-def run_theme_screenshots(window: MainWindow, theme: str, output: Path, fixtures: Path) -> None:
+def run_theme_screenshots(window: MainWindow, theme: str, output: Path, fixtures: Path,
+                          *, include_retro: bool = False) -> None:
     logging.info("--- Capturing screenshots for %s theme ---", theme.upper())
     window.settings.set("theme", theme)
     QTest.qWait(60)
@@ -41,6 +42,20 @@ def run_theme_screenshots(window: MainWindow, theme: str, output: Path, fixtures
                        ("howto", "how-to-play"), ("about", "about")):
         window.show_page(page)
         capture(window, f"{name}-{theme}", output)
+
+    window.show_page("home")
+    capture_minimum_window(window, f"home-minimum-{theme}", output)
+    original = window.size()
+    for width, height in ((1920, 1080), (2560, 1440)):
+        window.resize(width, height)
+        capture(window, f"home-{width}x{height}-{theme}", output)
+    window.resize(original)
+    if include_retro:
+        window.settings.set("reduced_motion", False)
+        QApplication.processEvents()
+        assert window.home.retro_overlay.isVisible()
+        save_screenshot(window, output / "home-retro-dark.png", include_retro=True)
+        window.settings.set("reduced_motion", True)
 
     # 4. Game 3x3 mid-game
     window.load_puzzle(PUZZLES / "3x3" / "puzzle_3x3_01.json")
@@ -217,6 +232,7 @@ def run_theme_toggle_verification(window: MainWindow, output: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=Path("screenshots"))
+    parser.add_argument("--include-retro", action="store_true", help="Also export home-retro-dark.png")
     options = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     app = QApplication.instance() or QApplication([])
@@ -232,7 +248,7 @@ def main() -> int:
         window.show()
 
         # Capture Dark theme first
-        run_theme_screenshots(window, "dark", options.output_dir, fixtures)
+        run_theme_screenshots(window, "dark", options.output_dir, fixtures, include_retro=options.include_retro)
 
         # Capture Light theme
         run_theme_screenshots(window, "light", options.output_dir, fixtures)
