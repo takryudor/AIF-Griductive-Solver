@@ -155,10 +155,10 @@ class BenchmarkContext:
 
 def reference_core(context: BenchmarkContext) -> str:
     """Measure existing core modules using public knowledge, without GUI mocks."""
-    if any(cell.get("clue", {}).get("type") in {"PARITY", "COMPARE_COUNT"}
+    if any(cell.get("clue", {}).get("type") in {"PARITY", "COMPARE_COUNT", "COMPOUND"}
            for cell in context.document.get("cells", [])):
         raise UnsupportedPuzzleError(
-            "reference-core supports six core clues; extensions await Board/encoder/LogicAgent support"
+            "reference-core supports six core clues"
         )
     board = Board(context.document)
     engine = GameEngine(board)
@@ -200,6 +200,9 @@ def reference_core(context: BenchmarkContext) -> str:
 
 def logic_agent(context: BenchmarkContext) -> str:
     """Measure TV3's real LogicAgent through public knowledge and context.solver."""
+    if any(cell.get("clue", {}).get("type") == "COMPOUND"
+           for cell in context.document.get("cells", [])):
+        raise UnsupportedPuzzleError("logic-agent does not yet support COMPOUND clues")
     board = Board(context.document)
     engine = GameEngine(board)
     public_engine = _PublicEngineProxy(engine)

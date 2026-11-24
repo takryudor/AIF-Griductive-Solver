@@ -4,151 +4,159 @@
   "cells": [
     {
       "coord": "A1",
-      "name": "Amber",
-      "role": "Photographer",
+      "name": "Alice",
+      "role": "Doctor",
       "secret_role": "CRIMINAL",
-      "is_revealed_initially": false,
+      "is_revealed_initially": true,
       "clue": {
         "id": "clue_A1",
-        "type": "EXACTLY",
+        "type": "AT_LEAST",
         "params": {
-          "count": 1,
           "region_type": "ROW",
-          "region_value": 1
+          "region_value": 2,
+          "count": 2
         },
-        "description": "Hàng 1 có đúng 1 Tội phạm."
+        "description": "Hàng 2 có ít nhất 2 Tội phạm."
       }
     },
     {
       "coord": "B1",
-      "name": "Brian",
-      "role": "Carpenter",
+      "name": "Bob",
+      "role": "Lawyer",
       "secret_role": "INNOCENT",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_B1",
         "type": "EXACTLY",
         "params": {
-          "count": 1,
-          "region_type": "COL",
-          "region_value": "B"
+          "region_type": "NEIGHBORS",
+          "region_value": "B1",
+          "count": 3
         },
-        "description": "Cột B có đúng 1 Tội phạm."
+        "description": "Các ô láng giềng của B1 có đúng 3 Tội phạm."
       }
     },
     {
       "coord": "C1",
-      "name": "Catherine",
-      "role": "Pharmacist",
+      "name": "Charlie",
+      "role": "Chef",
       "secret_role": "INNOCENT",
-      "is_revealed_initially": true,
+      "is_revealed_initially": false,
       "clue": {
         "id": "clue_C1",
         "type": "EXACTLY",
         "params": {
-          "count": 3,
-          "region_type": "EXPLICIT",
-          "region_value": ["A1", "B2", "C3"]
+          "region_type": "NEIGHBORS",
+          "region_value": "B3",
+          "count": 2
         },
-        "description": "Đường chéo gồm A1, B2, C3 có đúng 3 Tội phạm."
+        "description": "Các ô láng giềng của B3 có đúng 2 Tội phạm."
       }
     },
     {
       "coord": "A2",
-      "name": "Daniel",
-      "role": "Electrician",
+      "name": "Diana",
+      "role": "Nurse",
       "secret_role": "CRIMINAL",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_A2",
-        "type": "DIFFERENT",
+        "type": "AT_MOST",
         "params": {
-          "targets": ["A2", "C2"]
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C1",
+            "B2",
+            "A3"
+          ],
+          "count": 1
         },
-        "description": "A2 và C2 có thân phận khác nhau."
+        "description": "Các ô C1, B2, A3 có nhiều nhất 1 Tội phạm."
       }
     },
     {
       "coord": "B2",
-      "name": "Eleanor",
-      "role": "Professor",
-      "secret_role": "CRIMINAL",
+      "name": "Edward",
+      "role": "Teacher",
+      "secret_role": "INNOCENT",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_B2",
-        "type": "EXACTLY",
+        "type": "AT_LEAST",
         "params": {
-          "count": 2,
-          "region_type": "ROW",
-          "region_value": 2
+          "region_type": "NEIGHBORS",
+          "region_value": "B1",
+          "count": 2
         },
-        "description": "Hàng 2 có đúng 2 Tội phạm."
+        "description": "Các ô láng giềng của B1 có ít nhất 2 Tội phạm."
       }
     },
     {
       "coord": "C2",
-      "name": "Frank",
-      "role": "Plumber",
-      "secret_role": "INNOCENT",
+      "name": "Fiona",
+      "role": "Artist",
+      "secret_role": "CRIMINAL",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_C2",
         "type": "EXACTLY",
         "params": {
-          "count": 1,
-          "region_type": "COL",
-          "region_value": "C"
+          "region_type": "NEIGHBORS",
+          "region_value": "A2",
+          "count": 2
         },
-        "description": "Cột C có đúng 1 Tội phạm."
+        "description": "Các ô láng giềng của A2 có đúng 2 Tội phạm."
       }
     },
     {
       "coord": "A3",
-      "name": "Gloria",
-      "role": "Optician",
+      "name": "George",
+      "role": "Pilot",
       "secret_role": "INNOCENT",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_A3",
         "type": "EXACTLY",
         "params": {
-          "count": 2,
-          "region_type": "COL",
-          "region_value": "A"
+          "region_type": "NEIGHBORS",
+          "region_value": "A3",
+          "count": 2
         },
-        "description": "Cột A có đúng 2 Tội phạm."
+        "description": "Các ô láng giềng của A3 có đúng 2 Tội phạm."
       }
     },
     {
       "coord": "B3",
-      "name": "Henry",
-      "role": "Gardener",
-      "secret_role": "INNOCENT",
-      "is_revealed_initially": false,
+      "name": "Hannah",
+      "role": "Writer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
       "clue": {
         "id": "clue_B3",
-        "type": "EXACTLY",
+        "type": "AT_MOST",
         "params": {
-          "count": 1,
-          "region_type": "ROW",
-          "region_value": 3
+          "region_type": "NEIGHBORS",
+          "region_value": "B1",
+          "count": 3
         },
-        "description": "Hàng 3 có đúng 1 Tội phạm."
+        "description": "Các ô láng giềng của B1 có nhiều nhất 3 Tội phạm."
       }
     },
     {
       "coord": "C3",
-      "name": "Isabel",
-      "role": "Veterinarian",
-      "secret_role": "CRIMINAL",
+      "name": "Ian",
+      "role": "Musician",
+      "secret_role": "INNOCENT",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_C3",
-        "type": "SAME",
+        "type": "AT_MOST",
         "params": {
-          "targets": ["C3", "B2"]
+          "region_type": "NEIGHBORS",
+          "region_value": "A1",
+          "count": 1
         },
-        "description": "C3 và B2 có cùng thân phận."
+        "description": "Các ô láng giềng của A1 có nhiều nhất 1 Tội phạm."
       }
     }
   ]

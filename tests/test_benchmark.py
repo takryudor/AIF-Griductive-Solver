@@ -267,8 +267,14 @@ def test_logic_agent_runner_solves_core_puzzles(path: Path) -> None:
 
 
 @pytest.mark.parametrize("path", EXTENSION_PATHS, ids=lambda p: p.stem)
-def test_logic_agent_runner_solves_extension_puzzles_with_aux_vars(path: Path) -> None:
+def test_logic_agent_runner_reports_extension_puzzle_outcome(path: Path) -> None:
+    puzzle = json.loads(path.read_text(encoding="utf-8"))
     row = execute_trial(path, DATA, 1, "logic-agent")
+    if any(cell["clue"]["type"] == "COMPOUND" for cell in puzzle["cells"]):
+        assert row.status == "UNSUPPORTED", row.error
+        assert "COMPOUND" in row.error
+        assert row.sat_calls == 0 and not row.metrics_complete
+        return
     assert row.status == "SOLVED", row.error
     assert row.runner == "logic-agent" and row.metrics_complete
     assert row.primary_vars == row.size ** 2
