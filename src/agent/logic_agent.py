@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from collections import Counter
 from copy import deepcopy
+from random import Random
 from typing import Any
 
 from src.engine.game_engine import GameEngine
@@ -20,9 +21,16 @@ from .compound import encode as encode_compound
 class LogicAgent:
     """The engine is used only through its public snapshot during inference."""
 
-    def __init__(self, engine: GameEngine, solver: DPLLSolver | None = None) -> None:
+    def __init__(self, engine: GameEngine, solver: DPLLSolver | None = None,
+                 *, move_seed: int | None = None) -> None:
         self.engine = engine
         self.vars = VarManager(engine.get_public_state()["size"])
+        self.move_seed = move_seed
+        self.move_rank = {}
+        if move_seed is not None:
+            coords = [cell["coord"] for cell in engine.get_public_state()["cells"]]
+            Random(move_seed).shuffle(coords)
+            self.move_rank = {coord: rank for rank, coord in enumerate(coords)}
         self.encoder = CNFEncoder(self.vars)
         self.solver = solver if solver is not None else DPLLSolver()
         self.trace = DeductionTraceLogger()
@@ -94,7 +102,10 @@ class LogicAgent:
         kb = self._knowledge(state)
         if self._solve(kb, label="KB consistency").status == "UNSAT":
             raise ValueError("INCONSISTENT public knowledge")
-        for cell in state["cells"]:
+        cells = state["cells"]
+        if self.move_rank:
+            cells = sorted(cells, key=lambda cell: self.move_rank[cell["coord"]])
+        for cell in cells:
             if cell["is_revealed"]:
                 continue
             variable = self.vars.get_var(cell["coord"])
@@ -207,7 +218,7 @@ class LogicAgent:
         uniqueness = self.check_uniqueness(clues)
         audit_engine = deepcopy(self.engine)
         audit_engine.restart()
-        audit = LogicAgent(audit_engine)
+        audit = LogicAgent(audit_engine, move_seed=self.move_seed)
         steps = []
         while True:
             hint = audit.hint()

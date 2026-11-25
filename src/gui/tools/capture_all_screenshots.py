@@ -101,7 +101,7 @@ def run_theme_screenshots(window: MainWindow, theme: str, output: Path, fixtures
     QApplication.processEvents()
     window.show_page("select")
     for name, control in (("slider", window.select.size_slider), ("spinbox", window.select.size_spin),
-                          ("combobox", window.select.difficulty)):
+                          ("difficulty", window.select.difficulty.buttons()[0])):
         control.setFocus(Qt.FocusReason.TabFocusReason)
         assert control.hasFocus()
         capture(window, f"focus-{name}-{theme}", output)

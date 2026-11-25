@@ -49,11 +49,13 @@ class Cell:
 class Board:
     """Đại diện cho lưới bàn cờ Griductive NxN."""
 
+    supported_sizes = (3, 4, 5)
+
     def __init__(self, puzzle_data: dict[str, Any]) -> None:
         if not isinstance(puzzle_data, dict):
             raise TypeError("Puzzle must be an object")
         size = puzzle_data.get("size")
-        if type(size) is not int or size not in (3, 4, 5):
+        if type(size) is not int or size not in self.supported_sizes:
             raise ValueError("Board size must be 3, 4, or 5")
         if not isinstance(puzzle_data.get("puzzle_id"), str) or not puzzle_data["puzzle_id"]:
             raise ValueError("Puzzle must have a nonempty puzzle_id")
@@ -61,6 +63,8 @@ class Board:
         if not isinstance(raw_cells, list) or len(raw_cells) != size * size:
             raise ValueError("Puzzle must contain exactly size squared cells")
 
+        seed = puzzle_data.get("seed")
+        self.move_seed = seed if type(seed) is int else None
         self.size = size
         self.puzzle_id = puzzle_data["puzzle_id"]
         expected = self.get_all_coords()

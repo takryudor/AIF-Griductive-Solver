@@ -63,7 +63,11 @@ or no further verdict can be proved. If a newly revealed clue makes the public
 knowledge inconsistent, the snapshot keeps that card and clue visible and marks
 the game `INCONSISTENT`. Auto Solve stops and the GUI shows an error banner.
 Restart restores the initial state. Custom games pass generated JSON to the
-same adapter's `load`.
+same adapter's `load`. New Game shuffles the opening cards and clue dependencies using the seed.
+Easy, Medium and Hard assign 30%, 60% and 100% of the cards a compound clue, rounded to the nearest
+card with ties rounded up. Before accepting a board, the generator checks all clues against the
+solution and uses `LogicAgent.evaluate_puzzle` to verify uniqueness and a complete no-guess solve.
+At least 8%, 20% and 32% of the steps on that solve must require multiple visible clues, respectively.
 
 ## Puzzle JSON
 

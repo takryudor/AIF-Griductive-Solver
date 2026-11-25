@@ -264,3 +264,30 @@ def test_gui_adapter_preserves_generated_faces_without_revealing_private_data(tm
     assert backend.auto_solve_step() is not None
     assert backend.restart() == state
     assert backend.load(PUZZLE).cells[0].face_id == "face_01"
+
+
+@pytest.mark.parametrize("size", [3, 4, 5])
+@pytest.mark.parametrize(("level", "percent", "minimum_multi"), [
+    ("easy", 30, .08), ("medium", 60, .20), ("hard", 100, .32),
+])
+def test_generated_difficulty_and_seeded_reveals(size, level, percent, minimum_multi, tmp_path):
+    from src.gui.mock.puzzle_factory import generate
+
+    openings = set()
+    for seed in (7, 42):
+        puzzle = generate(size, seed, level)
+        data = puzzle.to_dict()
+        assert generate(size, seed, level).to_dict() == data
+        openings.add(tuple(sorted(puzzle.initially_revealed)))
+        clues = [c["clue"] for c in data["cells"]]
+        assert sum(c["type"] == "COMPOUND" for c in clues) == (size * size * percent + 50) // 100
+        path = tmp_path / "generated.json"
+        path.write_text(json.dumps(data))
+        backend = AgentBackend(path)
+        report = backend.agent.evaluate_puzzle(clues)
+        assert (report["status"], report["uniqueness"]) == ("SOLVED", "UNIQUE")
+        assert report["multi_clue_ratio"] >= minimum_multi
+        hidden = [cell["coord"] for cell in data["cells"] if not cell["is_revealed_initially"]]
+        assert [step["coord"] for step in report["steps"]] != hidden
+        assert backend.auto_solve_step().coord == report["steps"][0]["coord"]
+    assert len(openings) == 2

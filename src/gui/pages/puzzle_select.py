@@ -2,30 +2,17 @@
 from __future__ import annotations
 import secrets
 from PySide6.QtCore import QRectF, QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPalette, QPen
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QComboBox, QFormLayout, QFrame, QHBoxLayout, QLineEdit, QSizePolicy, QSlider, QSpinBox, QStyle,
-    QStyleOptionComboBox, QStylePainter, QVBoxLayout, QWidget,
+    QFormLayout, QFrame, QHBoxLayout, QLineEdit, QSizePolicy, QSlider, QSpinBox,
+    QVBoxLayout, QWidget,
 )
 from .common import AppPage, make_button, make_label, panel
 from ..core.settings_store import BOUNDS, SettingsStore
 from ..core.strings import UI
 from ..theme.theme import SPACING, THEME
 from ..widgets.line_icons import line_icon
-
-
-class _DifficultyComboBox(QComboBox):
-    def paintEvent(self, event) -> None:
-        # Paint the native frame and arrow, then center the selected label.
-        option = QStyleOptionComboBox()
-        self.initStyleOption(option)
-        painter = QStylePainter(self)
-        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
-        rect = self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
-                                           QStyle.SubControl.SC_ComboBoxEditField, self)
-        text = option.fontMetrics.elidedText(option.currentText, Qt.TextElideMode.ElideRight, rect.width())
-        painter.drawItemText(rect, Qt.AlignmentFlag.AlignCenter, option.palette, self.isEnabled(),
-                             text, QPalette.ColorRole.ButtonText)
+from ..widgets.segmented_control import SegmentedControl
 
 
 class GridPreview(QWidget):
@@ -66,7 +53,7 @@ class PuzzleSelect(AppPage):
         self.body.addWidget(self._custom())
         self.body.addStretch()
         self.seed.textChanged.connect(lambda value: self.settings.set("seed", value))
-        self.difficulty.currentTextChanged.connect(lambda value: self.settings.set("default_difficulty", value.lower()))
+        self.difficulty.value_changed.connect(lambda value: self.settings.set("default_difficulty", value.lower()))
         self.apply_theme()
 
     def _presets(self) -> QHBoxLayout:
@@ -111,11 +98,8 @@ class PuzzleSelect(AppPage):
         sizes.addWidget(self.size_slider)
         sizes.addWidget(self.size_spin)
         form.addRow(UI.grid_size, sizes)
-        self.difficulty = _DifficultyComboBox()
-        self.difficulty.addItems([UI.easy, UI.medium, UI.hard])
-        for index in range(self.difficulty.count()):
-            self.difficulty.setItemData(index, Qt.AlignmentFlag.AlignCenter, Qt.ItemDataRole.TextAlignmentRole)
-        self.difficulty.setCurrentText(str(self.settings.get("default_difficulty", "easy")).title())
+        self.difficulty = SegmentedControl(tuple((label, label.lower()) for label in (UI.easy, UI.medium, UI.hard)))
+        self.difficulty.set_value(self.settings.get("default_difficulty", "easy"))
         form.addRow(UI.difficulty, self.difficulty)
         self.seed = QLineEdit(str(self.settings.get("seed", "42")))
         self.seed.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -158,7 +142,7 @@ class PuzzleSelect(AppPage):
         size = int(self.settings.get("default_size", 3))
         self.size_spin.setValue(size)
         self.size_slider.setValue(size)
-        self.difficulty.setCurrentText(str(self.settings.get("default_difficulty", "easy")).title())
+        self.difficulty.set_value(self.settings.get("default_difficulty", "easy"))
         self.seed.setText(str(self.settings.get("seed", "42")))
         self.preview.set_size(size)
         self.count.setText(UI.residents.format(count=size * size, size=size).upper())
@@ -166,7 +150,7 @@ class PuzzleSelect(AppPage):
 
     def _start(self) -> None:
         self.settings.set("seed", self.seed.text())
-        difficulty = self.difficulty.currentText().lower()
+        difficulty = self.difficulty.current_value()
         self.settings.set("default_difficulty", difficulty)
         self.start_requested.emit(self.size_spin.value(), self.seed.text(), difficulty)
 

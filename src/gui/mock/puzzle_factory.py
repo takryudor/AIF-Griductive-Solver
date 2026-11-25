@@ -2,23 +2,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import ceil
 from random import Random
 from typing import Any
 
-from ..core.coords import (
-    all_cells,
-    col_cells,
-    neighbors,
-    row_cells,
-    row_major_cells,
-    validate_size,
-)
+from src.agent.logic_agent import LogicAgent
+from src.agent.compound import truth
+from src.engine.board import Board
+from src.engine.game_engine import GameEngine
+
+from ..core.coords import all_cells, row_major_cells, validate_size
 from ..core.models import CellView, ClueView, Verdict
-from .mock_entailment import (
-    compute_entailment,
-    count_models,
-    evaluate_clue,
-)
+from ..services.puzzle_loader import parse_clue
 from .roster import ROSTER
 
 
@@ -47,6 +42,8 @@ class MockPuzzle:
                 params = {"target": clue.params["coord"], "status": clue.params["verdict"].upper()}
             elif clue.type in ("SAME", "DIFFERENT"):
                 params = {"targets": list(clue.region)}
+            elif clue.type == "COMPOUND":
+                params = clue.params
             else:
                 params = {"count": clue.params["k"], "region_type": "EXPLICIT",
                           "region_value": list(clue.region)}
@@ -61,269 +58,164 @@ class MockPuzzle:
                 "seed": self.seed, "difficulty": self.difficulty}
 
 
-def _generate_candidate(size: int, seed: int, difficulty: str) -> MockPuzzle | None:
-    validate_size(size)
+class _GeneratedBoard(Board):
+    # The standalone mock factory also accepts sizes outside the desktop presets.
+    supported_sizes = range(2, 8)
+
+
+def _fact(coord: str, criminal: bool) -> dict:
+    status = "CRIMINAL" if criminal else "INNOCENT"
+    return {"type": "FACT", "params": {"target": coord, "status": status},
+            "description": f"{coord} is {status.lower()}"}
+
+
+def _pair(a: str, b: str, same: bool) -> dict:
+    kind = "SAME" if same else "DIFFERENT"
+    return {"type": kind, "params": {"targets": [a, b]},
+            "description": f"{a} and {b} have {kind.lower()} statuses"}
+
+
+def _count(a: str, b: str, kind: str, k: int) -> dict:
+    label = kind.lower().replace("_", " ")
+    return {"type": kind, "params": {"count": k, "region_type": "EXPLICIT",
+                                     "region_value": [a, b]},
+            "description": f"{label} {k} of {a} and {b} are criminals"}
+
+
+def _compound(op: str, left: dict, right: dict) -> dict:
+    if op == "IMPLIES":
+        return {"type": "COMPOUND", "params": {"op": op, "clues": [left, right]},
+                "description": f"If {left['description']}, then {right['description']}"}
+    wording = {"AND": "Both statements are true", "OR": "At least one statement is true",
+               "XOR": "Exactly one statement is true", "IFF": "Both statements have the same truth value"}
+    return {"type": "COMPOUND", "params": {"op": op, "clues": [left, right]},
+            "description": f"{wording[op]}: ({left['description']}) and ({right['description']})"}
+
+
+@dataclass(frozen=True)
+class _Difficulty:
+    initial_fraction: float
+    compound_percent: int
+    direct_pair_probability: float
+    minimum_multi_clue_fraction: float
+
+
+_LEVELS = {
+    "easy": _Difficulty(.30, 30, .55, .08),
+    "medium": _Difficulty(.20, 60, .22, .20),
+    "hard": _Difficulty(.10, 100, 0, .32),
+}
+
+
+def _candidate(size: int, seed: int, difficulty: str) -> MockPuzzle | None:
+    level = _LEVELS[difficulty]
     rng = Random(seed)
     coords = all_cells(size)
-    total_cells = size * size
+    n = len(coords)
+    roster = sorted(rng.sample(ROSTER, n), key=lambda item: item.name)
+    characters = tuple(CellView(c, r.name, r.profession, r.face_id) for c, r in zip(coords, roster))
+    order = rng.sample(coords, n)
+    initial_count = max(1, round(n * level.initial_fraction))
+    if size == 2:
+        initial_count = 2
+    initial = order[:initial_count]
+    hidden = order[initial_count:]
+    known = initial.copy()
+    owners = initial.copy()
+    quota = (n * level.compound_percent + 50) // 100
+    compound = set(rng.sample(coords, quota))
+    values = {c: bool(rng.getrandbits(1)) for c in coords}
+    clues = []
+    valid = set(coords)
 
-    # Pick roster characters sorted by name
-    picked = sorted(rng.sample(ROSTER, total_cells), key=lambda item: item.name)
-    characters = tuple(
-        CellView(coord, item.name, item.profession, item.face_id)
-        for coord, item in zip(coords, picked)
-    )
+    def add(owner, raw):
+        raw["id"] = f"clue-{owner}"
+        clues.append(parse_clue(raw, owner, size, valid))
 
-    # Random solution with at least one criminal and one innocent
-    solution: dict[str, Verdict] = {coord: rng.choice(("criminal", "innocent")) for coord in coords}
-    if len(set(solution.values())) < 2:
-        solution[coords[0]] = "criminal"
-        solution[coords[-1]] = "innocent"
-
-    rm_cells = row_major_cells(size)
-    fraction = {"easy": 0.3, "medium": 0.2, "hard": 0.1}[difficulty]
-    initial_count = max(1, round(total_cells * fraction))
-
-    init_coords = rm_cells[:initial_count]
-    initially_revealed = {c: solution[c] for c in init_coords}
-    hidden_coords = rm_cells[initial_count:]
-
-    clues: list[ClueView] = []
-
-    # Progressive step generation:
-    # At step 0, only init_coords are revealed.
-    # hidden_coords[0] must be forced by an owner in init_coords.
-    # For subsequent hidden_coords[i], its forcing clue is owned by hidden_coords[i-1].
-    known = dict(initially_revealed)
-
-    types_pool = ["EXACTLY", "AT_LEAST", "AT_MOST", "SAME", "DIFFERENT", "FACT"]
-    regions_pool = ["row", "column", "neighbors", "list"]
-    used_types: set[str] = set()
-    used_regions: set[str] = set()
-
-    for idx, target in enumerate(hidden_coords):
-        target_val = solution[target]
-        owner = init_coords[idx % len(init_coords)] if idx == 0 else hidden_coords[idx - 1]
-
-        # Select clue type ensuring variety
-        needed_types = [t for t in types_pool if t not in used_types]
-        t = needed_types[0] if needed_types else types_pool[idx % len(types_pool)]
-
-        same_k = [c for c in known if solution[c] == target_val]
-        diff_k = [c for c in known if solution[c] != target_val]
-        k_any = list(known)[0]
-
-        clue: ClueView | None = None
-        if t == "SAME" and same_k:
-            clue = ClueView(
-                f"ch-{target}",
-                owner,
-                "SAME",
-                f"{same_k[0]} and {target} have the same status.",
-                [same_k[0], target],
-                {"region_kind": "list"},
-            )
-        elif t == "DIFFERENT" and diff_k:
-            clue = ClueView(
-                f"ch-{target}",
-                owner,
-                "DIFFERENT",
-                f"{diff_k[0]} and {target} have different statuses.",
-                [diff_k[0], target],
-                {"region_kind": "list"},
-            )
-        elif t == "EXACTLY":
-            needed_regions = [r for r in regions_pool if r not in used_regions]
-            rk = needed_regions[0] if needed_regions else "list"
-            if rk == "row":
-                reg = row_cells(int(target[1:]), size)
-                unknowns = [c for c in reg if c not in known]
-                if unknowns == [target]:
-                    k = sum(solution[c] == "criminal" for c in reg)
-                    clue = ClueView(
-                        f"ch-{target}",
-                        owner,
-                        "EXACTLY",
-                        f"Exactly {k} criminal{'s' if k != 1 else ''} in row {target[1:]}.",
-                        reg,
-                        {"k": k, "region_kind": "row"},
-                    )
-            elif rk == "column":
-                reg = col_cells(target[0], size)
-                unknowns = [c for c in reg if c not in known]
-                if unknowns == [target]:
-                    k = sum(solution[c] == "criminal" for c in reg)
-                    clue = ClueView(
-                        f"ch-{target}",
-                        owner,
-                        "EXACTLY",
-                        f"Exactly {k} criminal{'s' if k != 1 else ''} in column {target[0]}.",
-                        reg,
-                        {"k": k, "region_kind": "column"},
-                    )
-            elif rk == "neighbors":
-                reg = neighbors(owner, size)
-                unknowns = [c for c in reg if c not in known]
-                if unknowns == [target]:
-                    k = sum(solution[c] == "criminal" for c in reg)
-                    clue = ClueView(
-                        f"ch-{target}",
-                        owner,
-                        "EXACTLY",
-                        f"Exactly {k} criminal{'s' if k != 1 else ''} in neighbors of {owner}.",
-                        reg,
-                        {"k": k, "region_kind": "neighbors"},
-                    )
-            if clue is None:
-                reg = [k_any, target]
-                k = sum(solution[c] == "criminal" for c in reg)
-                clue = ClueView(
-                    f"ch-{target}",
-                    owner,
-                    "EXACTLY",
-                    f"Exactly {k} criminal{'s' if k != 1 else ''} in {', '.join(reg)}.",
-                    reg,
-                    {"k": k, "region_kind": "list"},
-                )
-        elif t == "AT_LEAST":
-            if target_val == "criminal":
-                inno_k = [c for c in known if solution[c] == "innocent"]
-                comp = inno_k[0] if inno_k else k_any
-                reg = [comp, target]
-                k = sum(solution[c] == "criminal" for c in reg)
-                clue = ClueView(
-                    f"ch-{target}",
-                    owner,
-                    "AT_LEAST",
-                    f"At least {k} criminal{'s' if k != 1 else ''} in {', '.join(reg)}.",
-                    reg,
-                    {"k": k, "region_kind": "list"},
-                )
+    # Two public owners can carry complementary constraints on a pair of hidden cells.
+    # With one opening card, first reveal a pair to supply both owners.
+    while len(hidden) >= 2:
+        a, b = hidden[:2]
+        del hidden[:2]
+        owner = owners.pop(0)
+        anchor = rng.choice(known)
+        direct_pair = rng.random() < level.direct_pair_probability
+        if not owners or direct_pair:
+            if owner in compound:
+                add(owner, _compound("AND", _pair(anchor, a, values[a] == values[anchor]),
+                                     _pair(anchor, b, values[b] == values[anchor])))
             else:
-                clue = ClueView(
-                    f"ch-{target}",
-                    owner,
-                    "FACT",
-                    f"{target} is {target_val}.",
-                    [target],
-                    {"coord": target, "verdict": target_val, "region_kind": "list"},
-                )
-        elif t == "AT_MOST":
-            if target_val == "innocent":
-                crim_k = [c for c in known if solution[c] == "criminal"]
-                comp = crim_k[0] if crim_k else k_any
-                reg = [comp, target]
-                k = sum(solution[c] == "criminal" for c in reg)
-                clue = ClueView(
-                    f"ch-{target}",
-                    owner,
-                    "AT_MOST",
-                    f"At most {k} criminal{'s' if k != 1 else ''} in {', '.join(reg)}.",
-                    reg,
-                    {"k": k, "region_kind": "list"},
-                )
-            else:
-                clue = ClueView(
-                    f"ch-{target}",
-                    owner,
-                    "FACT",
-                    f"{target} is {target_val}.",
-                    [target],
-                    {"coord": target, "verdict": target_val, "region_kind": "list"},
-                )
+                values[b] = values[a]
+                add(owner, _count(a, b, "EXACTLY", 2 * int(values[a])))
         else:
-            clue = ClueView(
-                f"ch-{target}",
-                owner,
-                "FACT",
-                f"{target} is {target_val}.",
-                [target],
-                {"coord": target, "verdict": target_val, "region_kind": "list"},
-            )
+            other = owners.pop(0)
+            if other not in compound:
+                values[b] = values[a]
+            if owner in compound:
+                statement = bool(rng.getrandbits(1))
+                same = bool(rng.getrandbits(1))
+                equivalent = (values[a] == statement) == ((values[b] == values[anchor]) == same)
+                add(owner, _compound("IFF" if equivalent else "XOR",
+                                     _fact(a, statement), _pair(b, anchor, same)))
+            else:
+                add(owner, _pair(a, b, values[a] == values[b]))
+            if other in compound:
+                ref = rng.choice(known)
+                op = rng.choice(("OR", "IMPLIES"))
+                match = values[a] == values[anchor]
+                left = _pair(a, anchor, match if op == "OR" else not match)
+                add(other, _compound(op, left, _pair(b, ref, values[b] == values[ref])))
+            else:
+                add(other, _count(a, b, "AT_LEAST" if values[a] else "AT_MOST", 1))
+        known.extend((a, b))
+        owners.extend((a, b))
 
-        clues.append(clue)
-        used_types.add(clue.type)
-        used_regions.add(clue.params.get("region_kind", "list"))
-        known[target] = target_val
+    if hidden:
+        target = hidden[0]
+        owner = owners.pop(0)
+        a, b = rng.sample(known, 2)
+        clue = _pair(a, target, values[a] == values[target])
+        if owner in compound:
+            clue = _compound("IFF" if values[target] == (values[a] == values[b]) else "XOR",
+                             _fact(target, True), _pair(a, b, True))
+        add(owner, clue)
+        owners.append(target)
 
-    # Ensure all cells have at least one owned clue
-    assigned_owners = {c.owner for c in clues}
-    for c in coords:
-        if c not in assigned_owners:
-            v = solution[c]
-            clue = ClueView(
-                f"own-{c}",
-                c,
-                "FACT",
-                f"{c} is {v}.",
-                [c],
-                {"coord": c, "verdict": v, "region_kind": "list"},
-            )
-            clues.append(clue)
-            used_types.add("FACT")
-            used_regions.add("list")
+    # Anchor each opening verdict in the complete puzzle for standalone uniqueness.
+    for i, owner in enumerate(owners):
+        target = initial[i % len(initial)]
+        clue = _fact(target, values[target])
+        if owner in compound:
+            a, b = rng.sample([c for c in coords if c != target], 2)
+            clue = _compound("AND", clue, _pair(a, b, values[a] == values[b]))
+        add(owner, clue)
 
-    # 1. Verify all clues are true under solution
-    if not all(evaluate_clue(c, solution) for c in clues):
+    solution = {c: "criminal" if v else "innocent" for c, v in values.items()}
+    puzzle = MockPuzzle(f"Custom {size}x{size} · {difficulty.title()} · Seed {seed}", size,
+                        characters, tuple(clues), solution, {c: solution[c] for c in initial},
+                        seed, difficulty)
+    data = puzzle.to_dict()
+    raw = [cell["clue"] for cell in data["cells"]]
+    if len(set(values.values())) < 2 or not all(truth(c, values, size) for c in raw):
         return None
-
-    # 2. Verify complete clue set has unique solution
-    if count_models(clues, size, limit=2) != 1:
-        return None
-
-    # 3. Simulate progressive solvability
-    sim_revealed = dict(initially_revealed)
-    sim_order: list[str] = []
-
-    while len(sim_revealed) < total_cells:
-        pub_clues = [c for c in clues if c.owner in sim_revealed]
-        forced_map, is_inconsistent, _ = compute_entailment(pub_clues, sim_revealed, size)
-        if is_inconsistent:
-            return None
-
-        forced_hidden = [c for c in rm_cells if c not in sim_revealed and c in forced_map]
-        if not forced_hidden:
-            return None
-
-        next_cell = forced_hidden[0]
-        sim_revealed[next_cell] = forced_map[next_cell]
-        sim_order.append(next_cell)
-
-    # Check no-guess on later cell at initial step
-    init_pub_clues = [c for c in clues if c.owner in initially_revealed]
-    init_forced, _, _ = compute_entailment(init_pub_clues, initially_revealed, size)
-    if sim_order[-1] in init_forced:
-        return None
-
-    return MockPuzzle(
-        name=f"Custom {size}x{size} · {difficulty.title()} · Seed {seed}",
-        size=size,
-        characters=characters,
-        clues=tuple(clues),
-        solution=solution,
-        initially_revealed=initially_revealed,
-        seed=seed,
-        difficulty=difficulty,
-    )
+    agent = LogicAgent(GameEngine(_GeneratedBoard(data)), move_seed=seed)
+    report = agent.evaluate_puzzle(raw)
+    minimum = ceil((n - initial_count) * level.minimum_multi_clue_fraction)
+    if (report["status"] == "SOLVED" and report["uniqueness"] == "UNIQUE"
+            and report["multi_clue_steps"] >= minimum):
+        return puzzle
+    return None
 
 
 def generate(size: int, seed: int = 42, difficulty: str = "easy") -> MockPuzzle:
-    """Generate a guaranteed solvable, unique, progressive puzzle.
-
-    If candidate fails uniqueness or progressive solvability, derives next seed
-    deterministically and records the seed actually used.
-    """
+    validate_size(size)
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("Seed must be an integer.")
-    if not isinstance(difficulty, str) or difficulty.lower() not in ("easy", "medium", "hard"):
+    if not isinstance(difficulty, str) or difficulty.lower() not in _LEVELS:
         raise ValueError("Difficulty must be easy, medium, or hard.")
-    difficulty = difficulty.lower()
-
-    current_seed = seed
-    for attempt in range(50):
-        candidate = _generate_candidate(size, current_seed, difficulty)
-        if candidate is not None:
-            return candidate
-        current_seed = (current_seed * 1103515245 + 12345) & 0x7FFFFFFF
-
-    raise RuntimeError(f"Could not generate puzzle of size {size} within attempt budget.")
+    for _ in range(50):
+        puzzle = _candidate(size, seed, difficulty.lower())
+        if puzzle is not None:
+            return puzzle
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff
+    raise RuntimeError("Could not generate a puzzle within the attempt budget.")

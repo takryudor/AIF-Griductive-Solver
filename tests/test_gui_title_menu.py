@@ -214,9 +214,16 @@ def test_text_number_and_choice_fields_use_center_alignment(window):
     assert window.select.size_spin.alignment() & horizontal
     assert window.game.paused_overlay.size_spin.alignment() & horizontal
     assert all(spin.alignment() & horizontal for spin in window.settings_page.findChildren(QSpinBox))
-    combo = window.select.difficulty
-    assert not combo.isEditable()
-    assert all(combo.itemData(i, Qt.ItemDataRole.TextAlignmentRole) & horizontal for i in range(combo.count()))
+    window.resize(window.minimumSize())
+    window.show_page("select")
+    QApplication.processEvents()
+    buttons = window.select.difficulty.buttons()
+    assert [b.text() for b in buttons] == ["Easy", "Medium", "Hard"]
+    for button in buttons:
+        assert button.isVisible()
+        assert button.width() >= button.fontMetrics().horizontalAdvance(button.text())
+        button.click()
+        assert window.settings.get("default_difficulty") == button.text().lower()
 
 
 def test_animation_presets_fit_the_minimum_settings_page(window):

@@ -6,12 +6,16 @@ and `tests/`. Do NOT import it in production core, widgets, or services.
 """
 from __future__ import annotations
 
+from itertools import product
+from math import isqrt
 from typing import Any, Mapping
+
+from src.agent.compound import truth
 
 from ..core.coords import all_cells
 from ..core.models import ClueView
 
-CORE_CLUE_TYPES = {"FACT", "SAME", "DIFFERENT", "EXACTLY", "AT_LEAST", "AT_MOST"}
+CORE_CLUE_TYPES = {"COMPOUND", "FACT", "SAME", "DIFFERENT", "EXACTLY", "AT_LEAST", "AT_MOST"}
 
 
 class BudgetExceededError(RuntimeError):
@@ -26,6 +30,13 @@ def evaluate_clue(clue: ClueView, assignment: Mapping[str, str]) -> bool:
     """
     if clue.type not in CORE_CLUE_TYPES:
         return True
+
+    if clue.type == "COMPOUND":
+        if any(c not in assignment for c in clue.region):
+            return False
+        size = max(max(ord(c[0]) - 64, int(c[1:])) for c in assignment)
+        return truth({"type": clue.type, "params": clue.params},
+                     {c: assignment[c] == "criminal" for c in clue.region}, size)
 
     if clue.type == "FACT":
         target = clue.params.get("coord") or (clue.region[0] if clue.region else clue.owner)
@@ -75,7 +86,27 @@ def _propagate(
             if clue.type not in CORE_CLUE_TYPES:
                 continue
 
-            if clue.type == "FACT":
+            if clue.type == "COMPOUND":
+                unknown = [c for c in clue.region if c not in assignment]
+                if len(unknown) > 4:
+                    continue  # Let the budgeted search narrow larger regions first.
+                values = {c: assignment[c] == "criminal" for c in clue.region if c in assignment}
+                possible = {c: set() for c in unknown}
+                matched = False
+                for bits in product((True, False), repeat=len(unknown)):
+                    values.update(zip(unknown, bits))
+                    if truth({"type": clue.type, "params": clue.params}, values, isqrt(len(cells))):
+                        matched = True
+                        for c in unknown:
+                            possible[c].add(values[c])
+                if not matched:
+                    return False
+                for c, options in possible.items():
+                    if len(options) == 1:
+                        assignment[c] = "criminal" if True in options else "innocent"
+                        changed = True
+
+            elif clue.type == "FACT":
                 target = clue.params.get("coord") or (clue.region[0] if clue.region else clue.owner)
                 verdict = clue.params.get("verdict")
                 if target in assignment:
