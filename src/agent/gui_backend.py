@@ -10,6 +10,7 @@ from src.gui.core.models import CellView, ClueView, HintResult, PublicState, Ste
 from src.logic.coords import resolve_region
 
 from .logic_agent import LogicAgent
+from .compound import involved
 
 
 class AgentBackend:
@@ -41,6 +42,12 @@ class AgentBackend:
             region = sorted(set(regions[0]) | set(regions[1]), key=order.__getitem__)
             return ClueView(raw["id"], owner, kind, raw["description"], region,
                             dict(params), regions)
+        elif kind == "COMPOUND":
+            order = {f"{chr(65 + col)}{row}": (row, col)
+                     for row in range(1, size + 1) for col in range(size)}
+            region = sorted(involved(raw, size), key=order.__getitem__)
+            return ClueView(raw["id"], owner, kind, raw["description"], region,
+                            dict(params), [region])
         else:
             region = resolve_region(size, params, allow_empty=True)
         return ClueView(raw["id"], owner, kind, raw["description"], region,

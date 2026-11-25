@@ -120,9 +120,49 @@ class Board:
                 if any(key in params for key in ("region1", "left", "right", "operator")):
                     raise ValueError(f"Invalid COMPARE_COUNT fields at {cell.coord}")
                 for key in ("region_1", "region_2"):
-                    region = resolve_region(self.size, params.get(key), allow_empty=True, max_cells=8)
+                    resolve_region(self.size, params.get(key), allow_empty=True, max_cells=8)
+            elif kind == "COMPOUND":
+                self._validate_compound(clue)
             else:
                 raise ValueError(f"Unsupported clue type at {cell.coord}: {kind}")
+
+    def _validate_compound(self, clue: dict[str, Any], depth: int = 0) -> None:
+        if depth > 4:
+            raise ValueError("COMPOUND nesting exceeds four levels")
+        params = clue.get("params")
+        if not isinstance(params, dict):
+            raise ValueError("COMPOUND params must be an object")
+        op, children = params.get("op"), params.get("clues")
+        if op not in ("AND", "OR", "XOR", "IFF", "IMPLIES", "NOT") or not isinstance(children, list) or len(children) != (1 if op == "NOT" else 2):
+            raise ValueError("Invalid COMPOUND operator or arity")
+        for child in children:
+            if not isinstance(child, dict) or not isinstance(child.get("params"), dict):
+                raise ValueError("Invalid COMPOUND child")
+            kind, sub = child.get("type"), child["params"]
+            if kind == "COMPOUND":
+                self._validate_compound(child, depth + 1)
+            elif kind == "FACT":
+                if sub.get("target") not in self._cells or sub.get("status") not in ("CRIMINAL", "INNOCENT"):
+                    raise ValueError("Invalid COMPOUND FACT")
+            elif kind in ("SAME", "DIFFERENT"):
+                targets = sub.get("targets")
+                if not isinstance(targets, list) or len(targets) != 2 or len(set(targets)) != 2 or any(t not in self._cells for t in targets):
+                    raise ValueError("Invalid COMPOUND pair")
+            elif kind in ("EXACTLY", "AT_LEAST", "AT_MOST", "PARITY"):
+                region = resolve_region_cells(self.size, sub, allow_empty=kind == "PARITY")
+                if kind == "PARITY":
+                    if sub.get("parity") not in ("EVEN", "ODD") or len(region) > 8:
+                        raise ValueError("Invalid COMPOUND PARITY")
+                elif type(sub.get("count")) is not int or not 0 <= sub["count"] <= len(region):
+                    raise ValueError("Invalid COMPOUND count")
+            elif kind == "COMPARE_COUNT":
+                if sub.get("op") not in ("<", ">", "="):
+                    raise ValueError("Invalid COMPOUND comparison")
+                for key in ("region_1", "region_2"):
+                    if len(resolve_region_cells(self.size, sub.get(key), allow_empty=True)) > 8:
+                        raise ValueError("COMPOUND region exceeds eight cells")
+            else:
+                raise ValueError(f"Unsupported COMPOUND child: {kind}")
 
     @classmethod
     def from_json(cls, file_path: str | Path) -> Board:

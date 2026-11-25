@@ -318,11 +318,11 @@ mkdir -p /tmp/griductive-menu
 ```
 
 The GUI tests exercise contrast, pixel-bounded card animation and minimum-window
-layout using PySide6 offscreen. The smoke tool runs the 16 original official
-puzzles and their 7 supported additions. The 4 `COMPOUND` fixtures exercise
-the existing load rejection and session preservation. The suite also covers
-verdicts, Hint, Auto Solve, Restart, invalid loads, custom games and region
-highlighting.
+layout using PySide6 offscreen. The smoke tool solves all 27 official puzzles
+outside the edge-case folder, including four `COMPOUND` fixtures. A compound
+clue highlights the union of the cells referenced by its child clues. The
+suite also covers verdicts, Hint, Auto Solve, Restart, invalid loads, custom
+games and region highlighting.
 
 The media tools write 2× PNG files for both palettes, including clean menus
 at the minimum size, 1920×1080 and 2560×1440, minimum-window boards,

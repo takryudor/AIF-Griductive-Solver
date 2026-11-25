@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from collections import Counter
+from copy import deepcopy
 from typing import Any
 
 from src.engine.game_engine import GameEngine
@@ -12,6 +14,7 @@ from src.logic.var_manager import VarManager
 from src.solver.dpll import DPLLSolver, SolveResult
 
 from .trace_logger import DeductionTraceLogger
+from .compound import encode as encode_compound
 
 
 class LogicAgent:
@@ -39,14 +42,19 @@ class LogicAgent:
                 region = [params["target"]]
             elif kind in ("SAME", "DIFFERENT"):
                 region = params["targets"]
-            elif kind == "COMPARE_COUNT":
+            elif kind in ("COMPARE_COUNT", "COMPOUND"):
                 region = []
             else:
                 region = resolve_region(state["size"], params, allow_empty=True)
             encoded.append((clue, region))
         verdicts = ({cell["coord"]: cell["verdict"] == "CRIMINAL" for cell in visible}
                     if include_verdicts else {})
-        return self.encoder.build_kb(encoded, verdicts)
+        ordinary = [(clue, region) for clue, region in encoded if clue["type"] != "COMPOUND"]
+        kb = self.encoder.build_kb(ordinary, verdicts)
+        for clue, _ in encoded:
+            if clue["type"] == "COMPOUND":
+                kb.extend(encode_compound(clue, self.vars))
+        return kb
 
     def _solve(
         self,
@@ -184,6 +192,45 @@ class LogicAgent:
             if result["status"] != "PROVED":
                 return {"status": result["status"], "steps": steps}
             steps.append(result)
+
+    def evaluate_puzzle(self, clues: list[dict[str, Any]]) -> dict[str, Any]:
+        """Audit a fresh puzzle without changing this agent's gameplay session.
+
+        Full clues are supplied explicitly for uniqueness and type statistics;
+        each deduction uses only clues revealed at that step.
+        """
+        state = self.engine.get_public_state()
+        if len(clues) != len(state["cells"]):
+            raise ValueError("Supply one full clue per board cell")
+        counts = dict(sorted(Counter(clue["type"] for clue in clues).items()))
+        simple_ratio = (counts.get("FACT", 0) + counts.get("EXACTLY", 0)) / len(clues)
+        uniqueness = self.check_uniqueness(clues)
+        audit_engine = deepcopy(self.engine)
+        audit_engine.restart()
+        audit = LogicAgent(audit_engine)
+        steps = []
+        while True:
+            hint = audit.hint()
+            if hint["status"] != "PROVABLE":
+                status = hint["status"]
+                break
+            snapshot = audit.engine.get_public_state()
+            visible = [cell["clue"] for cell in snapshot["cells"] if cell["is_revealed"]]
+            coord, verdict = hint["coord"], hint["verdict"]
+            single = []
+            for clue in visible:
+                kb = audit._knowledge(snapshot, [clue])
+                opposite = audit.vars.get_var(coord) * (-1 if verdict == "CRIMINAL" else 1)
+                if audit._solve(kb).status == "SAT" and audit._solve(kb, opposite).status == "UNSAT":
+                    single.append(clue["id"])
+            steps.append({"coord": coord, "verdict": verdict, "support": hint["support"],
+                          "single_clue_proofs": single, "requires_multiple_clues": not single and len(hint["support"]) >= 2})
+            audit.prove(coord, verdict)
+        multi = sum(step["requires_multiple_clues"] for step in steps)
+        return {"status": status, "uniqueness": uniqueness, "clue_counts": counts,
+                "fact_exactly_ratio": simple_ratio, "below_15_percent": simple_ratio < 0.15,
+                "multi_clue_steps": multi, "multi_clue_ratio": multi / len(steps) if steps else 0.0,
+                "steps": steps}
 
     def check_uniqueness(self, clues: list[dict[str, Any]] | None = None) -> str:
         """Audit a fully disclosed puzzle; explicit clues avoid reading private engine state."""

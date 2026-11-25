@@ -28,12 +28,6 @@ REQUIRED_PUZZLES = {
     "extensions/puzzle_ext_mixed_4x4_01.json",
     "extensions/puzzle_ext_parity_3x3_01.json",
 }
-COMPOUND_PUZZLES = {
-    "puzzle_ext_all_5x5_01",
-    "puzzle_ext_compound_3x3_01",
-    "puzzle_ext_compound_4x4_01",
-    "puzzle_ext_compound_hard_5x5_01",
-}
 
 
 def wait_for(predicate: Callable[[], bool], timeout: float = 10) -> None:
@@ -59,19 +53,14 @@ def check_rejected_load(window: GriductiveApp, path: Path, errors: list[str], *r
     errors.clear()
 
 
-def check_official_puzzles(window: GriductiveApp, errors: list[str]) -> tuple[int, int]:
+def check_official_puzzles(window: GriductiveApp) -> int:
     controller = window.controller
     count = 0
-    rejected = 0
-    saw_overlap = saw_parity = False
+    saw_overlap = saw_parity = saw_compound = False
     missing = {path for path in REQUIRED_PUZZLES if not (PUZZLES / path).is_file()}
     assert not missing, f"Missing official puzzles: {sorted(missing)}"
     for folder in ("3x3", "4x4", "5x5", "extensions"):
         for path in sorted((PUZZLES / folder).glob("*.json")):
-            if folder == "extensions" and path.stem in COMPOUND_PUZZLES:
-                check_rejected_load(window, path, errors, "Unsupported clue type", ": COMPOUND")
-                rejected += 1
-                continue
             window.load_puzzle(path)
             wait_for(lambda: not controller.busy)
             initial = controller.state
@@ -92,11 +81,12 @@ def check_official_puzzles(window: GriductiveApp, errors: list[str]) -> tuple[in
                         if clue.id in checked_clues:
                             continue
                         checked_clues.add(clue.id)
-                        if clue.type == "PARITY":
+                        if clue.type in ("PARITY", "COMPOUND"):
                             window.game.select_clue(clue)
                             assert {coord for coord, card in window.game.board.cards.items()
                                     if card.highlighted} == set(clue.region)
-                            saw_parity = True
+                            saw_parity |= clue.type == "PARITY"
+                            saw_compound |= clue.type == "COMPOUND"
                         if clue.type == "COMPARE_COUNT":
                             left, right = map(set, clue.regions)
                             window.game.clear_highlight()
@@ -123,8 +113,8 @@ def check_official_puzzles(window: GriductiveApp, errors: list[str]) -> tuple[in
             assert controller.state == initial, path
             count += 1
 
-    assert saw_overlap and saw_parity
-    return count, rejected
+    assert saw_overlap and saw_parity and saw_compound
+    return count
 
 
 def check_verdicts_and_invalid_load(window: GriductiveApp, folder: Path, errors: list[str]) -> None:
@@ -249,7 +239,7 @@ def main() -> int:
                 assert window.stack.currentWidget() is window.pages[page]
             check_verdicts_and_invalid_load(window, folder, errors)
             check_inconsistent_games(window, folder)
-            checked, rejected = check_official_puzzles(window, errors)
+            checked = check_official_puzzles(window)
             assert checked >= len(REQUIRED_PUZZLES) and not errors, (checked, errors)
             assert window.select.size_spin.maximum() == 5
             assert window.select.size_spin.value() == 5
@@ -269,8 +259,7 @@ def main() -> int:
             window.close()
             window.deleteLater()
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    print(f"GUI smoke passed: {checked} supported official puzzles solved, "
-          f"{rejected} unsupported COMPOUND puzzles rejected, verdicts, Hint/Auto Solve, "
+    print(f"GUI smoke passed: {checked} official puzzles solved, including COMPOUND, verdicts, Hint/Auto Solve, "
           "Restart, failed Load, presets/custom, extension highlights, "
           "inconsistency handling, and avatar persistence.")
     return 0

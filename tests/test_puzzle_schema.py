@@ -880,10 +880,6 @@ def test_b2_core_clues_semantics_and_empty_region_limits_unchanged() -> None:
 @pytest.mark.parametrize("puzzle_file", EXTENSION_PUZZLES, ids=lambda p: p.stem)
 def test_b3_extensions_full_pipeline_uniqueness_and_no_guess(puzzle_file: Path) -> None:
     data = json.loads(puzzle_file.read_text(encoding="utf-8"))
-    if _has_compound_clue(data):
-        with pytest.raises(ValueError, match="Unsupported clue type.*COMPOUND"):
-            Board(data)
-        return
     board = Board(data)
     engine = GameEngine(board)
     agent = LogicAgent(engine)
@@ -892,22 +888,24 @@ def test_b3_extensions_full_pipeline_uniqueness_and_no_guess(puzzle_file: Path) 
     full_clues = [cell["clue"] for cell in data["cells"]]
     assert agent.check_uniqueness(full_clues) == "UNIQUE"
 
-    vm = VarManager(board.size)
-    encoder = CNFEncoder(vm)
-    solver = DPLLSolver()
-    raw_pairs = [
-        (clue, board.get_region_cells(clue["params"])
-         if clue["type"] in {"EXACTLY", "AT_LEAST", "AT_MOST"} else [])
-        for clue in full_clues
-    ]
-    full_formula = encoder.build_kb(raw_pairs, {})
-    num_vars = vm.primary_vars + vm.stats()["aux_vars"]
-    first = solver.solve(full_formula, num_vars)
-    assert first.status == "SAT"
-    expected = {vm.get_var(cell["coord"]): cell["secret_role"] == "CRIMINAL" for cell in data["cells"]}
-    assert {var: first.model[var] for var in expected} == expected
-    blocking_clause = [-var if first.model[var] else var for var in expected]
-    assert solver.solve(full_formula + [blocking_clause], num_vars).status == "UNSAT"
+    # COMPOUND is encoded by the agent's bridge, outside the shared encoder.
+    if not _has_compound_clue(data):
+        vm = VarManager(board.size)
+        encoder = CNFEncoder(vm)
+        solver = DPLLSolver()
+        raw_pairs = [
+            (clue, board.get_region_cells(clue["params"])
+             if clue["type"] in {"EXACTLY", "AT_LEAST", "AT_MOST"} else [])
+            for clue in full_clues
+        ]
+        full_formula = encoder.build_kb(raw_pairs, {})
+        num_vars = vm.primary_vars + vm.stats()["aux_vars"]
+        first = solver.solve(full_formula, num_vars)
+        assert first.status == "SAT"
+        expected = {vm.get_var(cell["coord"]): cell["secret_role"] == "CRIMINAL" for cell in data["cells"]}
+        assert {var: first.model[var] for var in expected} == expected
+        blocking_clause = [-var if first.model[var] else var for var in expected]
+        assert solver.solve(full_formula + [blocking_clause], num_vars).status == "UNSAT"
 
     # 2. Full no-guess reveal loop through LogicAgent matches independent oracle trace.
     result = agent.solve_all()

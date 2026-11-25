@@ -86,6 +86,20 @@ def test_uniqueness_audits_only_explicit_full_clues() -> None:
         agent.check_uniqueness()
 
 
+def test_puzzle_evaluation_reports_multi_clue_steps_without_changing_game() -> None:
+    path = PUZZLE.with_name("puzzle_3x3_02.json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    agent = LogicAgent(GameEngine(Board(data)))
+    before = agent.engine.get_public_state()
+    report = agent.evaluate_puzzle([cell["clue"] for cell in data["cells"]])
+    assert report["status"] == "SOLVED"
+    assert report["uniqueness"] == "UNIQUE"
+    assert report["multi_clue_steps"] > 0
+    assert all(not step["single_clue_proofs"] for step in report["steps"]
+               if step["requires_multiple_clues"])
+    assert agent.engine.get_public_state() == before
+
+
 def test_gui_adapter_proves_before_reveal() -> None:
     backend = AgentBackend(PUZZLE)
     before = backend.get_public_state()
@@ -114,14 +128,10 @@ def test_all_standard_puzzles_solve_without_guessing() -> None:
 def test_extension_puzzles_load_through_real_gui_backend() -> None:
     root = PUZZLE.parents[1] / "extensions"
     paths = sorted(root.glob("*.json"))
-    assert len(paths) >= 3
+    assert len(paths) == 10
     for path in paths:
         puzzle = json.loads(path.read_text(encoding="utf-8"))
         clues = [cell["clue"] for cell in puzzle["cells"]]
-        if any(clue["type"] == "COMPOUND" for clue in clues):
-            with pytest.raises(ValueError, match="Unsupported clue type.*COMPOUND"):
-                AgentBackend(path)
-            continue
         backend = AgentBackend(path)
         state = backend.get_public_state()
         assert state.revealed_clues
@@ -135,6 +145,17 @@ def test_extension_puzzles_load_through_real_gui_backend() -> None:
         assert agent is not None
         assert agent.solve_all()["status"] == "SOLVED"
         assert agent.check_uniqueness(clues) == "UNIQUE"
+
+
+def test_compound_clues_support_nested_logic_and_gui_regions() -> None:
+    path = PUZZLE.parents[1] / "extensions/puzzle_ext_compound_4x4_01.json"
+    backend = AgentBackend(path)
+    agent = backend.agent
+    assert agent is not None
+    assert agent.solve_all()["status"] == "SOLVED"
+    compound = [clue for clue in backend.get_public_state().revealed_clues
+                if clue.type == "COMPOUND"]
+    assert compound and all(clue.region for clue in compound)
 
 
 @pytest.mark.parametrize("extension_file, region_key", [
