@@ -155,10 +155,10 @@ class BenchmarkContext:
 
 def reference_core(context: BenchmarkContext) -> str:
     """Measure existing core modules using public knowledge, without GUI mocks."""
-    if any(cell.get("clue", {}).get("type") in {"PARITY", "COMPARE_COUNT"}
+    if any(cell.get("clue", {}).get("type") in {"PARITY", "COMPARE_COUNT", "COMPOUND"}
            for cell in context.document.get("cells", [])):
         raise UnsupportedPuzzleError(
-            "reference-core supports six core clues; extensions await Board/encoder/LogicAgent support"
+            "reference-core supports six core clues; extensions require LogicAgent"
         )
     board = Board(context.document)
     engine = GameEngine(board)
@@ -235,3 +235,9 @@ def logic_agent(context: BenchmarkContext) -> str:
         if status in ("SOLVED", "AMBIGUOUS"):
             return status
         raise ValueError(f"Unexpected LogicAgent step status: {status}")
+
+
+def logic_agent_dlis(context: BenchmarkContext) -> str:
+    """Measure LogicAgent using DPLLSolver with deterministic DLIS heuristic."""
+    context.solver.delegate = DPLLSolver(heuristic="dlis")
+    return logic_agent(context)

@@ -1,0 +1,299 @@
+{
+  "puzzle_id": "puzzle_ext_compound_3x3_01",
+  "size": 3,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Alice",
+      "role": "Doctor",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_A1",
+        "type": "COMPOUND",
+        "params": {
+          "op": "IFF",
+          "clues": [
+            {
+              "type": "EXACTLY",
+              "params": {
+                "region_type": "EXPLICIT",
+                "region_value": [
+                  "A2",
+                  "A3",
+                  "B3"
+                ],
+                "count": 2
+              }
+            },
+            {
+              "type": "COMPARE_COUNT",
+              "params": {
+                "region_1": {
+                  "region_type": "EXPLICIT",
+                  "region_value": [
+                    "A2",
+                    "B2"
+                  ]
+                },
+                "op": "<",
+                "region_2": {
+                  "region_type": "NEIGHBORS",
+                  "region_value": "C3"
+                }
+              }
+            }
+          ]
+        },
+        "description": "Các ô A2, A3, B3 có đúng 2 Tội phạm khi và chỉ khi số Tội phạm trong các ô A2, B2 ít hơn số Tội phạm trong các ô láng giềng của C3."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Bob",
+      "role": "Lawyer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B1",
+        "type": "PARITY",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "B2",
+          "parity": "ODD"
+        },
+        "description": "Trong các ô láng giềng của B2 có số Tội phạm lẻ."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Charlie",
+      "role": "Chef",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C1",
+        "type": "PARITY",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "B2",
+            "C3"
+          ],
+          "parity": "ODD"
+        },
+        "description": "Trong các ô A1, B2, C3 có số Tội phạm lẻ."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "Diana",
+      "role": "Nurse",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A2",
+        "type": "COMPOUND",
+        "params": {
+          "op": "NOT",
+          "clues": [
+            {
+              "type": "PARITY",
+              "params": {
+                "region_type": "ROW",
+                "region_value": 3,
+                "parity": "ODD"
+              }
+            }
+          ]
+        },
+        "description": "Không đúng rằng trong hàng 3 có số Tội phạm lẻ."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Edward",
+      "role": "Teacher",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B2",
+        "type": "COMPOUND",
+        "params": {
+          "op": "AND",
+          "clues": [
+            {
+              "type": "AT_LEAST",
+              "params": {
+                "region_type": "EXPLICIT",
+                "region_value": [
+                  "A2",
+                  "C2",
+                  "A3",
+                  "C3"
+                ],
+                "count": 2
+              }
+            },
+            {
+              "type": "AT_MOST",
+              "params": {
+                "region_type": "EXPLICIT",
+                "region_value": [
+                  "B2",
+                  "C2",
+                  "B3",
+                  "C3"
+                ],
+                "count": 3
+              }
+            }
+          ]
+        },
+        "description": "Các ô A2, C2, A3, C3 có ít nhất 2 Tội phạm và các ô B2, C2, B3, C3 có nhiều nhất 3 Tội phạm."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Fiona",
+      "role": "Artist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C2",
+        "type": "COMPOUND",
+        "params": {
+          "op": "IFF",
+          "clues": [
+            {
+              "type": "COMPARE_COUNT",
+              "params": {
+                "region_1": {
+                  "region_type": "EXPLICIT",
+                  "region_value": [
+                    "B2",
+                    "A3",
+                    "B3"
+                  ]
+                },
+                "op": ">",
+                "region_2": {
+                  "region_type": "EXPLICIT",
+                  "region_value": [
+                    "B1",
+                    "B2"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "COMPARE_COUNT",
+              "params": {
+                "region_1": {
+                  "region_type": "EXPLICIT",
+                  "region_value": [
+                    "A2",
+                    "B3"
+                  ]
+                },
+                "op": "=",
+                "region_2": {
+                  "region_type": "NEIGHBORS",
+                  "region_value": "A1"
+                }
+              }
+            }
+          ]
+        },
+        "description": "Số Tội phạm trong các ô B2, A3, B3 nhiều hơn số Tội phạm trong các ô B1, B2 khi và chỉ khi số Tội phạm trong các ô A2, B3 bằng số Tội phạm trong các ô láng giềng của A1."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "George",
+      "role": "Pilot",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A3",
+        "type": "COMPOUND",
+        "params": {
+          "op": "IFF",
+          "clues": [
+            {
+              "type": "EXACTLY",
+              "params": {
+                "region_type": "COL",
+                "region_value": "B",
+                "count": 2
+              }
+            },
+            {
+              "type": "AT_MOST",
+              "params": {
+                "region_type": "EXPLICIT",
+                "region_value": [
+                  "B2",
+                  "C2",
+                  "B3",
+                  "C3"
+                ],
+                "count": 3
+              }
+            }
+          ]
+        },
+        "description": "Cột B có đúng 2 Tội phạm khi và chỉ khi các ô B2, C2, B3, C3 có nhiều nhất 3 Tội phạm."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Hannah",
+      "role": "Writer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B3",
+        "type": "AT_LEAST",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "C1",
+          "count": 2
+        },
+        "description": "Các ô láng giềng của C1 có ít nhất 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Ian",
+      "role": "Musician",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_C3",
+        "type": "COMPARE_COUNT",
+        "params": {
+          "region_1": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "C1",
+              "B2",
+              "A3"
+            ]
+          },
+          "op": "<",
+          "region_2": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "C2",
+              "B3",
+              "C3"
+            ]
+          }
+        },
+        "description": "Số Tội phạm trong các ô C1, B2, A3 ít hơn số Tội phạm trong các ô C2, B3, C3."
+      }
+    }
+  ]
+}

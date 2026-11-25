@@ -83,7 +83,7 @@ def write_report(rows: list[TrialResult], output: Path, *, plots: bool) -> None:
             "Reference-core results measure the experiment harness, not TV3's LogicAgent. "
             "UNSUPPORTED trials remain in the report; no GUI mock or semantic oracle replaces missing extensions.", "",
         ])
-    if any(runner == "logic-agent" or runner.endswith(":logic_agent") for runner in runners):
+    if any(runner.startswith("logic-agent") or runner.endswith(":logic_agent") for runner in runners):
         sections.extend([
             "Logic-agent results measure TV3's real LogicAgent with CNFEncoder and DPLLSolver "
             "(including support-clue minimization and pre-reveal verification queries in LogicAgent.step()). "
@@ -437,13 +437,17 @@ def plot_comparison(rows: list[TrialResult], output_path: Path, *, dpi: int = DE
     plt = _import_pyplot(output_path.parent)
 
     filtered = [r for r in rows if r.dataset != "edge_cases" and r.size is not None]
-    runners = sorted({r.runner for r in filtered}, key=lambda name: (name != "reference-core", name))
+    _order = {"reference-core": 0, "logic-agent": 1, "logic-agent-dlis": 2}
+    runners = sorted({r.runner for r in filtered}, key=lambda name: (_order.get(name, 3), name))
     dataset_groups = sorted({(r.dataset, r.size) for r in filtered}, key=lambda item: _group_sort_key(item[0], item[1]))
 
-    figure, (ax_rt, ax_calls) = plt.subplots(1, 2, figsize=(11.5, 4.8))
+    figsize = (12.2, 4.9) if len(runners) >= 3 else (11.8, 4.8)
+    label_fs = 6.5 if len(runners) >= 3 else 7.0
+    figure, (ax_rt, ax_calls) = plt.subplots(1, 2, figsize=figsize)
     try:
+        has_unsup = False
         if runners and dataset_groups:
-            bar_width = min(0.36, 0.74 / max(1, len(runners)))
+            bar_width = min(0.38, 0.80 / max(1, len(runners)))
             offsets = [(i - (len(runners) - 1) / 2) * bar_width for i in range(len(runners))]
             max_rt = 0.0
             max_calls = 0.0
@@ -466,15 +470,17 @@ def plot_comparison(rows: list[TrialResult], output_path: Path, *, dpi: int = DE
                     else:
                         stats[(runner, dataset, size)] = None
 
+            has_unsup = any(entry is None for entry in stats.values())
             for r_idx, runner in enumerate(runners):
                 color = _RUNNER_COLORS[r_idx % len(_RUNNER_COLORS)]
                 xs = [g_idx + offsets[r_idx] for g_idx in range(len(dataset_groups))]
                 rt_heights = [stats[(runner, ds, sz)][0] if stats[(runner, ds, sz)] else 0.0 for ds, sz in dataset_groups]
                 call_heights = [stats[(runner, ds, sz)][1] if stats[(runner, ds, sz)] else 0.0 for ds, sz in dataset_groups]
 
-                ax_rt.bar(xs, rt_heights, width=bar_width * 0.92, color=color, alpha=0.88, label=runner)
-                ax_calls.bar(xs, call_heights, width=bar_width * 0.92, color=color, alpha=0.88)
+                ax_rt.bar(xs, rt_heights, width=bar_width * 0.88, color=color, alpha=0.88, label=runner)
+                ax_calls.bar(xs, call_heights, width=bar_width * 0.88, color=color, alpha=0.88)
 
+                dx = (-0.04 if r_idx == 0 else 0.04) if len(runners) == 2 else 0.0
                 for x, (ds, sz) in zip(xs, dataset_groups):
                     entry = stats[(runner, ds, sz)]
                     if entry is None:
@@ -482,8 +488,8 @@ def plot_comparison(rows: list[TrialResult], output_path: Path, *, dpi: int = DE
                         ax_calls.text(x, max(1.0, max_calls * 0.02), "UNSUP.", ha="center", va="bottom", rotation=90, fontsize=7, color="#718096")
                     else:
                         rt, calls = entry
-                        ax_rt.text(x, rt, f" {rt:.1f}\n", ha="center", va="bottom", fontsize=7.5, fontweight="bold")
-                        ax_calls.text(x, calls, f" {calls:.0f}\n", ha="center", va="bottom", fontsize=7.5, fontweight="bold")
+                        ax_rt.text(x + dx, rt + max_rt * 0.015, f"{rt:.1f}", ha="center", va="bottom", fontsize=label_fs, fontweight="bold")
+                        ax_calls.text(x + dx, calls + max_calls * 0.015, f"{calls:.0f}", ha="center", va="bottom", fontsize=label_fs, fontweight="bold")
 
             xticks = list(range(len(dataset_groups)))
             xticklabels = [_group_label(ds, sz) for ds, sz in dataset_groups]
@@ -503,11 +509,12 @@ def plot_comparison(rows: list[TrialResult], output_path: Path, *, dpi: int = DE
         ax_calls.set_ylabel("Mean completed SAT calls per puzzle")
         ax_calls.set_title("Mean SAT calls comparison")
         figure.suptitle("Benchmark comparison across runners (core & extensions)", fontsize=12, fontweight="bold")
-        figure.text(
-            0.5, 0.015,
-            "Averages computed over unique solved puzzles per group; UNSUP. marks unsupported puzzle classes.",
-            ha="center", fontsize=8, color="#4A5568",
+        footer = (
+            "Averages computed over unique solved puzzles per group; UNSUP. marks unsupported puzzle classes."
+            if has_unsup
+            else "Averages computed over unique solved puzzles per group (3 sequential repeats per puzzle)."
         )
+        figure.text(0.5, 0.015, footer, ha="center", fontsize=8, color="#4A5568")
         figure.tight_layout(rect=(0, 0.05, 1, 0.94))
         figure.savefig(output_path, dpi=dpi)
     finally:

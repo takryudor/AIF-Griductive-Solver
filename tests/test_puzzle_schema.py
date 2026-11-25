@@ -28,10 +28,14 @@ PUZZLES_DIR = Path(__file__).resolve().parent.parent / "data" / "puzzles"
 
 # Danh sách các loại manh mối và thân phận hợp lệ theo đặc tả
 CORE_CLUE_TYPES = {"FACT", "SAME", "DIFFERENT", "EXACTLY", "AT_LEAST", "AT_MOST"}
-EXTENSION_CLUE_TYPES = {"PARITY", "COMPARE_COUNT"}
+EXTENSION_CLUE_TYPES = {"PARITY", "COMPARE_COUNT", "COMPOUND"}
 VALID_CLUE_TYPES = CORE_CLUE_TYPES | EXTENSION_CLUE_TYPES
 VALID_ROLES = {"CRIMINAL", "INNOCENT"}
 VALID_REGION_TYPES = {"ROW", "COL", "NEIGHBORS", "EXPLICIT"}
+COMPOUND_OPS = {"AND", "OR", "XOR", "IMPLIES", "IFF", "NOT"}
+COMPOUND_FORBIDDEN_KEYS = {
+    "operator", "connective", "sub_clues", "subclues", "left", "right", "operands", "clauses",
+}
 
 
 def _get_all_puzzle_files(exclude_broken: bool = True) -> list[Path]:
@@ -102,7 +106,7 @@ def _extension_region(size: int, params: Any, label: str) -> list[str]:
     return cells
 
 
-def _extension_regions(size: int, clue: dict[str, Any]) -> list[list[str]]:
+def _extension_regions(size: int, clue: dict[str, Any], *, depth: int = 0) -> list[list[str]]:
     params = clue.get("params")
     if not isinstance(params, dict):
         raise ValueError("Extension params phải là một object")
@@ -119,6 +123,55 @@ def _extension_regions(size: int, clue: dict[str, Any]) -> list[list[str]]:
             raise ValueError("COMPARE_COUNT phải dùng region_1, op, region_2")
         return [_extension_region(size, params.get(key), f"COMPARE_COUNT.{key}")
                 for key in ("region_1", "region_2")]
+    if clue["type"] == "COMPOUND":
+        if depth >= 2:
+            raise ValueError("COMPOUND vượt quá độ sâu lồng tối đa 2 cấp")
+        if any(key in params for key in COMPOUND_FORBIDDEN_KEYS):
+            raise ValueError("COMPOUND phải dùng op và clues")
+        op = params.get("op")
+        if type(op) is not str or op not in COMPOUND_OPS:
+            raise ValueError(f"COMPOUND.op không hợp lệ: {op!r}")
+        sub_clues = params.get("clues")
+        if not isinstance(sub_clues, list) or any(not isinstance(s, dict) for s in sub_clues):
+            raise ValueError("COMPOUND.clues phải là mảng object")
+        if op == "NOT" and len(sub_clues) != 1:
+            raise ValueError("COMPOUND NOT cần đúng 1 manh mối con")
+        if op in ("IMPLIES", "XOR", "IFF") and len(sub_clues) != 2:
+            raise ValueError(f"COMPOUND {op} cần đúng 2 manh mối con")
+        if op in ("AND", "OR") and not (2 <= len(sub_clues) <= 4):
+            raise ValueError(f"COMPOUND {op} cần 2..4 manh mối con")
+        valid = {f"{chr(65 + c)}{r}" for r in range(1, size + 1) for c in range(size)}
+        groups: list[list[str]] = []
+        for sub in sub_clues:
+            stype = sub.get("type")
+            sparams = sub.get("params")
+            if not isinstance(sparams, dict):
+                raise ValueError("Manh mối con thiếu params")
+            if stype == "FACT":
+                t, st = sparams.get("target"), sparams.get("status")
+                if not isinstance(t, str) or t not in valid or st not in VALID_ROLES:
+                    raise ValueError("FACT con không hợp lệ")
+                groups.append([t])
+            elif stype in ("SAME", "DIFFERENT"):
+                ts = sparams.get("targets")
+                if not isinstance(ts, list) or len(ts) != 2 or ts[0] == ts[1] or any(not isinstance(x, str) or x not in valid for x in ts):
+                    raise ValueError(f"{stype} con không hợp lệ")
+                groups.append(list(ts))
+            elif stype in ("EXACTLY", "AT_LEAST", "AT_MOST"):
+                cells = _extension_region(size, sparams, f"COMPOUND.{stype}")
+                if not cells:
+                    raise ValueError(f"{stype} con không được dùng vùng rỗng")
+                cnt = sparams.get("count")
+                if type(cnt) is not int or not (0 <= cnt <= len(cells)):
+                    raise ValueError(f"{stype} con có count không hợp lệ")
+                groups.append(cells)
+            elif stype in ("PARITY", "COMPARE_COUNT"):
+                groups.extend(_extension_regions(size, sub, depth=depth + 1))
+            elif stype == "COMPOUND":
+                groups.extend(_extension_regions(size, sub, depth=depth + 1))
+            else:
+                raise ValueError(f"Manh mối con không hợp lệ: {stype!r}")
+        return groups
     raise ValueError(f"Không phải extension được hỗ trợ: {clue['type']}")
 
 
@@ -138,6 +191,21 @@ def _reference_predicate(size: int, clue: dict[str, Any]) -> Callable[[int], boo
     if kind in {"SAME", "DIFFERENT"}:
         left, right = (bits[c] for c in params["targets"])
         return lambda model: (bool(model & left) == bool(model & right)) == (kind == "SAME")
+    if kind == "COMPOUND":
+        _extension_regions(size, clue)
+        op = params["op"]
+        preds = [_reference_predicate(size, sub) for sub in params["clues"]]
+        if op == "AND":
+            return lambda model: all(p(model) for p in preds)
+        if op == "OR":
+            return lambda model: any(p(model) for p in preds)
+        if op == "NOT":
+            return lambda model: not preds[0](model)
+        if op == "IMPLIES":
+            return lambda model: (not preds[0](model)) or preds[1](model)
+        if op == "XOR":
+            return lambda model: preds[0](model) != preds[1](model)
+        return lambda model: preds[0](model) == preds[1](model)
     if kind in EXTENSION_CLUE_TYPES:
         masks = [sum(bits[c] for c in cells) for cells in _extension_regions(size, clue)]
         if kind == "PARITY":
@@ -537,9 +605,11 @@ def test_extensions_dataset_exists_and_covers_contract() -> None:
     clues = [c["clue"] for d in documents for c in d["cells"]]
     parity = [c for c in clues if c["type"] == "PARITY"]
     compare = [c for c in clues if c["type"] == "COMPARE_COUNT"]
+    compound = [c for c in clues if c["type"] == "COMPOUND"]
     assert {c["params"]["parity"] for c in parity} == {"EVEN", "ODD"}
     assert {c["params"]["region_type"] for c in parity} == VALID_REGION_TYPES
     assert {c["params"]["op"] for c in compare} == {"<", ">", "="}
+    assert {c["params"]["op"] for c in compound} == COMPOUND_OPS
     regions = [(c["type"], _extension_regions(d["size"], c))
                for d in documents for cell in d["cells"]
                if (c := cell["clue"])["type"] in EXTENSION_CLUE_TYPES]
@@ -556,16 +626,104 @@ def test_extensions_unique_no_guess_and_required(puzzle_file: Path) -> None:
     names = [c["name"] for c in data["cells"]]
     assert names == sorted(names) and len(set(names)) == len(names)
     assert len({c["clue"]["id"] for c in data["cells"]}) == len(data["cells"])
-    truth = sum(1 << i for i, cell in enumerate(data["cells"]) if cell["secret_role"] == "CRIMINAL")
-    assert _reference_models(data) == [truth], "Toàn bộ manh mối phải có đúng một nghiệm"
     hidden = sum(not c["is_revealed_initially"] for c in data["cells"])
     assert hidden > 0
-    assert len(_reference_reveal_trace(data)) == hidden, "Puzzle phải giải hết không đoán"
-    # An extension must affect the puzzle, rather than being decorative.
-    assert len(_reference_models(data, core_only=True)) > 1
-    assert _reference_reveal_trace(data, core_only=True) == [], (
-        "Bộ fixture này phải cần extension ngay từ bước đầu"
-    )
+    if data["size"] <= 4:
+        truth = sum(1 << i for i, cell in enumerate(data["cells"]) if cell["secret_role"] == "CRIMINAL")
+        assert _reference_models(data) == [truth], "Toàn bộ manh mối phải có đúng một nghiệm"
+        assert len(_reference_reveal_trace(data)) == hidden, "Puzzle phải giải hết không đoán"
+        # An extension must affect the puzzle, rather than being decorative.
+        assert len(_reference_models(data, core_only=True)) > 1
+        assert _reference_reveal_trace(data, core_only=True) == [], (
+            "Bộ fixture này phải cần extension ngay từ bước đầu"
+        )
+    else:
+        board = Board(data)
+        clue_types = {cell["clue"]["type"] for cell in data["cells"]}
+        assert CORE_CLUE_TYPES.issubset(clue_types)
+        assert clue_types & EXTENSION_CLUE_TYPES
+        if data["puzzle_id"] in ("puzzle_ext_all_5x5_01", "puzzle_ext_compound_hard_5x5_01"):
+            assert clue_types == VALID_CLUE_TYPES
+
+        def _collect_region_types(clue: dict[str, Any]) -> set[str]:
+            p = clue["params"]
+            if "region_type" in p:
+                return {p["region_type"]}
+            if clue["type"] == "COMPARE_COUNT":
+                return {p["region_1"]["region_type"], p["region_2"]["region_type"]}
+            if clue["type"] == "COMPOUND":
+                found: set[str] = set()
+                for sub in p["clues"]:
+                    found |= _collect_region_types(sub)
+                return found
+            return set()
+
+        region_types: set[str] = set()
+        for cell in data["cells"]:
+            region_types |= _collect_region_types(cell["clue"])
+        assert region_types == VALID_REGION_TYPES
+
+        vm = VarManager(board.size)
+        encoder = CNFEncoder(vm)
+        solver = DPLLSolver()
+        full_formula = encoder.build_kb(_clues_with_regions(board, data["cells"]), {})
+        num_vars = vm.primary_vars + vm.stats()["aux_vars"]
+        first = solver.solve(full_formula, num_vars)
+        assert first.status == "SAT"
+        expected = {
+            vm.get_var(cell["coord"]): cell["secret_role"] == "CRIMINAL"
+            for cell in data["cells"]
+        }
+        assert {v: first.model[v] for v in expected} == expected
+        blocking_clause = [-v if first.model[v] else v for v in expected]
+        assert solver.solve(full_formula + [blocking_clause], num_vars).status == "UNSAT", (
+            "Puzzle 5x5 phải có nghiệm duy nhất khi dùng toàn bộ manh mối"
+        )
+
+        # Core-only clues must leave >1 solution and stall at the initial reveal state.
+        vm_core = VarManager(board.size)
+        core_formula = CNFEncoder(vm_core).build_kb(
+            _clues_with_regions(
+                board,
+                [cell for cell in data["cells"] if cell["clue"]["type"] in CORE_CLUE_TYPES],
+            ),
+            {},
+        )
+        nv_core = vm_core.primary_vars + vm_core.stats()["aux_vars"]
+        core_block = [
+            -vm_core.get_var(cell["coord"])
+            if cell["secret_role"] == "CRIMINAL"
+            else vm_core.get_var(cell["coord"])
+            for cell in data["cells"]
+        ]
+        assert solver.solve(core_formula + [core_block], nv_core).status == "SAT"
+
+        vm_init = VarManager(board.size)
+        init_revealed = [
+            cell
+            for cell in data["cells"]
+            if cell["is_revealed_initially"] and cell["clue"]["type"] in CORE_CLUE_TYPES
+        ]
+        init_verdicts = {
+            cell["coord"]: cell["secret_role"] == "CRIMINAL"
+            for cell in data["cells"]
+            if cell["is_revealed_initially"]
+        }
+        init_formula = CNFEncoder(vm_init).build_kb(
+            _clues_with_regions(board, init_revealed), init_verdicts
+        )
+        nv_init = vm_init.primary_vars + vm_init.stats()["aux_vars"]
+        for cell in data["cells"]:
+            if cell["is_revealed_initially"]:
+                continue
+            v = vm_init.get_var(cell["coord"])
+            assert solver.solve(init_formula + [[-v]], nv_init).status == "SAT"
+            assert solver.solve(init_formula + [[v]], nv_init).status == "SAT"
+
+        agent = LogicAgent(GameEngine(Board(data)))
+        result = agent.solve_all()
+        assert result["status"] == "SOLVED"
+        assert len(result["steps"]) == hidden
 
 
 def _explicit(cells: list[str]) -> dict[str, Any]:
@@ -917,8 +1075,12 @@ def test_b3_extensions_full_pipeline_uniqueness_and_no_guess(puzzle_file: Path) 
     result = agent.solve_all()
     assert result["status"] == "SOLVED"
     assert engine.is_solved()
-    expected_trace = _reference_reveal_trace(data)
-    assert [step["coord"] for step in agent.trace.steps] == expected_trace
+    if data["size"] <= 4:
+        expected_trace = _reference_reveal_trace(data)
+        assert [step["coord"] for step in agent.trace.steps] == expected_trace
+    else:
+        hidden = sum(not c["is_revealed_initially"] for c in data["cells"])
+        assert len(agent.trace.steps) == hidden
 
 
 def test_b3_board_and_agent_extension_region_limits() -> None:
@@ -981,4 +1143,87 @@ def test_b3_board_and_agent_empty_explicit_extension_regions() -> None:
         assert agent_cmp_bad.check_entailment("B1") == "INCONSISTENT"
         with pytest.raises(ValueError, match="INCONSISTENT"):
             agent_cmp_bad.step()
+
+
+@pytest.mark.parametrize("op", ["AND", "OR", "XOR", "IMPLIES", "IFF"])
+def test_b2_compound_three_way_exhaustive_truth_table(op: str) -> None:
+    sub_a = {"type": "EXACTLY", "params": {"count": 1, **_explicit(["A1", "B1"])}}
+    sub_b = {"type": "PARITY", "params": {**_explicit(["B1", "C1"]), "parity": "EVEN"}}
+    clue = {"type": "COMPOUND", "params": {"op": op, "clues": [sub_a, sub_b]}}
+    varied = ["A1", "B1", "C1"]
+    assignments = [
+        _full_grid_assignment(3, [coord for coord, flag in zip(varied, bits) if flag])
+        for bits in itertools.product([False, True], repeat=len(varied))
+    ]
+    _assert_three_way_clue_match(3, clue, [], assignments)
+
+
+def test_b2_compound_not_and_nested_three_way_exhaustive() -> None:
+    clue_not = {
+        "type": "COMPOUND",
+        "params": {
+            "op": "NOT",
+            "clues": [
+                {
+                    "type": "COMPARE_COUNT",
+                    "params": {"region_1": _explicit(["A1", "B1"]), "op": ">", "region_2": _explicit(["C1"])},
+                }
+            ],
+        },
+    }
+    clue_nested = {
+        "type": "COMPOUND",
+        "params": {
+            "op": "IMPLIES",
+            "clues": [
+                {
+                    "type": "COMPOUND",
+                    "params": {
+                        "op": "NOT",
+                        "clues": [{"type": "DIFFERENT", "params": {"targets": ["A1", "B1"]}}],
+                    },
+                },
+                {"type": "AT_LEAST", "params": {"count": 1, **_explicit(["C1", "A2"])}},
+            ],
+        },
+    }
+    varied = ["A1", "B1", "C1", "A2"]
+    assignments = [
+        _full_grid_assignment(3, [coord for coord, flag in zip(varied, bits) if flag])
+        for bits in itertools.product([False, True], repeat=len(varied))
+    ]
+    _assert_three_way_clue_match(3, clue_not, [], assignments)
+    _assert_three_way_clue_match(3, clue_nested, [], assignments)
+
+
+def test_b2_invalid_compound_rejected_by_encoder_and_evaluator() -> None:
+    coords_4x4 = [f"{chr(65 + col)}{row}" for row in range(1, 5) for col in range(4)]
+    assign_4x4 = _full_grid_assignment(4, [])
+    fact_a1 = {"type": "FACT", "params": {"target": "A1", "status": "CRIMINAL"}}
+    fact_b1 = {"type": "FACT", "params": {"target": "B1", "status": "INNOCENT"}}
+    invalid_clues = [
+        {"type": "COMPOUND", "params": {"op": "and", "clues": [fact_a1, fact_b1]}},
+        {"type": "COMPOUND", "params": {"operator": "OR", "clues": [fact_a1, fact_b1]}},
+        {"type": "COMPOUND", "params": {"op": "NOT", "clues": [fact_a1, fact_b1]}},
+        {"type": "COMPOUND", "params": {"op": "IMPLIES", "clues": [fact_a1]}},
+        {"type": "COMPOUND", "params": {"op": "OR", "clues": [fact_a1] * 5}},
+        {"type": "COMPOUND", "params": {"op": "NOT", "clues": [
+            {"type": "EXACTLY", "params": {"count": 1, **_explicit(coords_4x4[:9])}}
+        ]}},
+        {"type": "COMPOUND", "params": {"op": "AND", "clues": [
+            fact_a1,
+            {"type": "COMPOUND", "params": {"op": "OR", "clues": [
+                fact_b1,
+                {"type": "COMPOUND", "params": {"op": "NOT", "clues": [fact_a1]}},
+            ]}},
+        ]}},
+    ]
+    evaluator = DirectSemanticEvaluator()
+    for clue in invalid_clues:
+        vm = VarManager(4)
+        encoder = CNFEncoder(vm)
+        with pytest.raises(ValueError):
+            encoder.encode_clue(clue, [])
+        with pytest.raises(ValueError):
+            evaluator.evaluate(clue, [], assign_4x4)
 

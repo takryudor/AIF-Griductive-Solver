@@ -4,262 +4,301 @@
   "cells": [
     {
       "coord": "A1",
-      "name": "Alastair",
-      "role": "Banker",
-      "secret_role": "CRIMINAL",
+      "name": "Alice",
+      "role": "Doctor",
+      "secret_role": "INNOCENT",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_A1",
         "type": "EXACTLY",
         "params": {
-          "count": 2,
-          "region_type": "ROW",
-          "region_value": 1
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A2",
+            "B2",
+            "A3",
+            "B3"
+          ],
+          "count": 3
         },
-        "description": "Hàng 1 có đúng 2 Tội phạm."
+        "description": "Các ô A2, B2, A3, B3 có đúng 3 Tội phạm."
       }
     },
     {
       "coord": "B1",
-      "name": "Bertha",
-      "role": "Blacksmith",
-      "secret_role": "CRIMINAL",
-      "is_revealed_initially": false,
+      "name": "Bob",
+      "role": "Lawyer",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
       "clue": {
         "id": "clue_B1",
-        "type": "DIFFERENT",
+        "type": "EXACTLY",
         "params": {
-          "targets": ["B1", "B4"]
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "B2",
+            "A3",
+            "B3"
+          ],
+          "count": 2
         },
-        "description": "B1 và B4 có thân phận khác nhau."
+        "description": "Các ô B2, A3, B3 có đúng 2 Tội phạm."
       }
     },
     {
       "coord": "C1",
-      "name": "Conrad",
-      "role": "Carpenter",
+      "name": "Carol",
+      "role": "Architect",
       "secret_role": "INNOCENT",
-      "is_revealed_initially": true,
+      "is_revealed_initially": false,
       "clue": {
         "id": "clue_C1",
         "type": "EXACTLY",
         "params": {
-          "count": 1,
-          "region_type": "COL",
-          "region_value": "C"
+          "region_type": "NEIGHBORS",
+          "region_value": "C1",
+          "count": 3
         },
-        "description": "Cột C có đúng 1 Tội phạm."
+        "description": "Các ô láng giềng của C1 có đúng 3 Tội phạm."
       }
     },
     {
       "coord": "D1",
-      "name": "Doris",
-      "role": "Diplomat",
-      "secret_role": "INNOCENT",
+      "name": "Daniel",
+      "role": "Teacher",
+      "secret_role": "CRIMINAL",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_D1",
         "type": "EXACTLY",
         "params": {
-          "count": 2,
           "region_type": "COL",
-          "region_value": "D"
+          "region_value": "C",
+          "count": 2
         },
-        "description": "Cột D có đúng 2 Tội phạm."
+        "description": "Cột C có đúng 2 Tội phạm."
       }
     },
     {
       "coord": "A2",
-      "name": "Eustace",
-      "role": "Electrician",
-      "secret_role": "INNOCENT",
+      "name": "Emma",
+      "role": "Nurse",
+      "secret_role": "CRIMINAL",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_A2",
         "type": "EXACTLY",
         "params": {
-          "count": 2,
-          "region_type": "COL",
-          "region_value": "A"
+          "region_type": "NEIGHBORS",
+          "region_value": "A4",
+          "count": 1
         },
-        "description": "Cột A có đúng 2 Tội phạm."
+        "description": "Các ô láng giềng của A4 có đúng 1 Tội phạm."
       }
     },
     {
       "coord": "B2",
-      "name": "Felicity",
-      "role": "Fisherman",
+      "name": "Frank",
+      "role": "Engineer",
       "secret_role": "CRIMINAL",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_B2",
         "type": "EXACTLY",
         "params": {
-          "count": 2,
-          "region_type": "COL",
-          "region_value": "B"
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A3",
+            "B3",
+            "A4"
+          ],
+          "count": 2
         },
-        "description": "Cột B có đúng 2 Tội phạm."
+        "description": "Các ô A3, B3, A4 có đúng 2 Tội phạm."
       }
     },
     {
       "coord": "C2",
-      "name": "Godfrey",
-      "role": "Gardener",
+      "name": "Grace",
+      "role": "Artist",
       "secret_role": "INNOCENT",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_C2",
-        "type": "DIFFERENT",
+        "type": "EXACTLY",
         "params": {
-          "targets": ["C2", "C3"]
+          "region_type": "NEIGHBORS",
+          "region_value": "C4",
+          "count": 2
         },
-        "description": "C2 và C3 có thân phận khác nhau."
+        "description": "Các ô láng giềng của C4 có đúng 2 Tội phạm."
       }
     },
     {
       "coord": "D2",
-      "name": "Hilda",
-      "role": "Hunter",
+      "name": "Henry",
+      "role": "Pilot",
       "secret_role": "CRIMINAL",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_D2",
         "type": "EXACTLY",
         "params": {
-          "count": 2,
-          "region_type": "ROW",
-          "region_value": 2
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "B1",
+            "C1",
+            "D1"
+          ],
+          "count": 1
         },
-        "description": "Hàng 2 có đúng 2 Tội phạm."
+        "description": "Các ô B1, C1, D1 có đúng 1 Tội phạm."
       }
     },
     {
       "coord": "A3",
-      "name": "Ivor",
-      "role": "Innkeeper",
-      "secret_role": "INNOCENT",
+      "name": "Iris",
+      "role": "Writer",
+      "secret_role": "CRIMINAL",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_A3",
-        "type": "FACT",
+        "type": "SAME",
         "params": {
-          "target": "A2",
-          "status": "INNOCENT"
+          "targets": [
+            "D3",
+            "B4"
+          ]
         },
-        "description": "A2 là Vô tội."
+        "description": "D3 và B4 có cùng thân phận."
       }
     },
     {
       "coord": "B3",
-      "name": "Jocelyn",
-      "role": "Jeweler",
+      "name": "Jack",
+      "role": "Chef",
       "secret_role": "INNOCENT",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_B3",
-        "type": "SAME",
+        "type": "AT_MOST",
         "params": {
-          "targets": ["B3", "B4"]
+          "region_type": "NEIGHBORS",
+          "region_value": "A3",
+          "count": 4
         },
-        "description": "B3 và B4 có cùng thân phận."
+        "description": "Các ô láng giềng của A3 có nhiều nhất 4 Tội phạm."
       }
     },
     {
       "coord": "C3",
-      "name": "Kieran",
-      "role": "Knight",
+      "name": "Kate",
+      "role": "Scientist",
       "secret_role": "CRIMINAL",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_C3",
-        "type": "FACT",
+        "type": "EXACTLY",
         "params": {
-          "target": "D1",
-          "status": "INNOCENT"
+          "region_type": "NEIGHBORS",
+          "region_value": "A3",
+          "count": 3
         },
-        "description": "D1 là Vô tội."
+        "description": "Các ô láng giềng của A3 có đúng 3 Tội phạm."
       }
     },
     {
       "coord": "D3",
-      "name": "Lavinia",
-      "role": "Locksmith",
-      "secret_role": "CRIMINAL",
-      "is_revealed_initially": false,
+      "name": "Liam",
+      "role": "Musician",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
       "clue": {
         "id": "clue_D3",
         "type": "EXACTLY",
         "params": {
-          "count": 2,
-          "region_type": "ROW",
-          "region_value": 3
+          "region_type": "NEIGHBORS",
+          "region_value": "A2",
+          "count": 2
         },
-        "description": "Hàng 3 có đúng 2 Tội phạm."
+        "description": "Các ô láng giềng của A2 có đúng 2 Tội phạm."
       }
     },
     {
       "coord": "A4",
-      "name": "Magnus",
-      "role": "Miner",
+      "name": "Maya",
+      "role": "Librarian",
       "secret_role": "CRIMINAL",
-      "is_revealed_initially": true,
+      "is_revealed_initially": false,
       "clue": {
         "id": "clue_A4",
         "type": "EXACTLY",
         "params": {
-          "count": 1,
-          "region_type": "ROW",
-          "region_value": 4
+          "region_type": "NEIGHBORS",
+          "region_value": "B2",
+          "count": 3
         },
-        "description": "Hàng 4 có đúng 1 Tội phạm."
+        "description": "Các ô láng giềng của B2 có đúng 3 Tội phạm."
       }
     },
     {
       "coord": "B4",
-      "name": "Nesta",
-      "role": "Navigator",
+      "name": "Noah",
+      "role": "Detective",
       "secret_role": "INNOCENT",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_B4",
-        "type": "SAME",
+        "type": "AT_LEAST",
         "params": {
-          "targets": ["B4", "D4"]
+          "region_type": "NEIGHBORS",
+          "region_value": "B4",
+          "count": 4
         },
-        "description": "B4 và D4 có cùng thân phận."
+        "description": "Các ô láng giềng của B4 có ít nhất 4 Tội phạm."
       }
     },
     {
       "coord": "C4",
-      "name": "Oswald",
-      "role": "Optician",
-      "secret_role": "INNOCENT",
+      "name": "Olivia",
+      "role": "Merchant",
+      "secret_role": "CRIMINAL",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_C4",
-        "type": "FACT",
+        "type": "AT_LEAST",
         "params": {
-          "target": "C2",
-          "status": "INNOCENT"
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "D2",
+            "C3",
+            "D3"
+          ],
+          "count": 2
         },
-        "description": "C2 là Vô tội."
+        "description": "Các ô D2, C3, D3 có ít nhất 2 Tội phạm."
       }
     },
     {
       "coord": "D4",
-      "name": "Patience",
-      "role": "Potter",
-      "secret_role": "INNOCENT",
+      "name": "Paul",
+      "role": "Gardener",
+      "secret_role": "CRIMINAL",
       "is_revealed_initially": false,
       "clue": {
         "id": "clue_D4",
-        "type": "FACT",
+        "type": "AT_LEAST",
         "params": {
-          "target": "B3",
-          "status": "INNOCENT"
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "B2",
+            "C2",
+            "B3",
+            "C3"
+          ],
+          "count": 2
         },
-        "description": "B3 là Vô tội."
+        "description": "Các ô B2, C2, B3, C3 có ít nhất 2 Tội phạm."
       }
     }
   ]
