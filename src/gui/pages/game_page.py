@@ -112,8 +112,7 @@ class GamePage(QWidget):
         if self.clues.selected_id:
             clue = next((c for c in state.revealed_clues if c.id == self.clues.selected_id), None)
             if clue:
-                self.board.highlight_cells(clue.region)
-                self.board.mark_owner(clue.owner)
+                self.board.highlight_clue(clue)
 
     def show_popover(self, coord: str) -> None:
         if self._busy or self.paused_overlay.isVisible() or coord not in self.board.cards:
@@ -146,8 +145,7 @@ class GamePage(QWidget):
         return True
 
     def select_clue(self, clue: ClueView) -> None:
-        self.board.highlight_cells(clue.region)
-        self.board.mark_owner(clue.owner)
+        self.board.highlight_clue(clue)
         self.clues.select_clue(clue.id)
         self.clue_selected.emit(clue)
 

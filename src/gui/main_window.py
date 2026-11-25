@@ -11,7 +11,7 @@ from .core.game_controller import GameController
 from .core.models import HintResult, PublicState, VerdictResult
 from .core.settings_store import SettingsStore
 from .core.strings import UI
-from .mock.mock_backend import MockBackend
+from src.agent.gui_backend import AgentBackend
 from .pages.about_page import AboutPage
 from .pages.game_page import GamePage
 from .pages.how_to_play import HowToPlay
@@ -46,7 +46,9 @@ class MainWindow(QMainWindow):
         self.settings = settings or SettingsStore(parent=self)
         self.preferences = RuntimePreferences(self.settings)
         self.faces = FaceRepository(parent=self)
-        self.controller = GameController(self.settings, backend, MockBackend, self)
+        self.controller = GameController(
+            self.settings, backend if backend is not None else AgentBackend(), self
+        )
         self.current_page, self._back_page = "home", "home"
         self.pause_open = self._pending_auto = self._closing = False
         self.result_dialog: ResultDialog | None = None
@@ -434,7 +436,10 @@ class MainWindow(QMainWindow):
         if not path:
             paused = self._pause_for_dialog()
             try:
-                path, _ = QFileDialog.getOpenFileName(self, UI.load_puzzle, str(resource_path("mock/puzzles")), UI.puzzle_filter)
+                puzzles = Path(__file__).resolve().parents[2] / "data" / "puzzles"
+                path, _ = QFileDialog.getOpenFileName(
+                    self, UI.load_puzzle, str(puzzles) if puzzles.is_dir() else "", UI.puzzle_filter
+                )
             finally:
                 self._restore_dialog_pause(paused)
         if not path or not self._confirm_discard():

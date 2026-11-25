@@ -65,6 +65,10 @@ class LogicAgent:
             })
         return result
 
+    def is_public_knowledge_consistent(self) -> bool:
+        """Check the current public KB without searching for a provable move."""
+        return self._solve(self._knowledge(), label="KB consistency").status == "SAT"
+
     def check_entailment(self, coord: str) -> str:
         """Return CRIMINAL, INNOCENT, UNKNOWN, or INCONSISTENT."""
         variable = self.vars.get_var(coord)

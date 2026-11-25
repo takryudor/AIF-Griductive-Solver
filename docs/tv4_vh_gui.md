@@ -66,7 +66,7 @@
 ### 3. Ma trận Phụ thuộc & Tránh xung đột (Blockers & Dependencies)
 
 - ⏳ **Ai đang block mình?:**
-  - **TV3 (Phạm Anh Tuấn):** TV4 cần `LogicAgent` của TV3 để gắn vào `RealBackend`. (Trong lúc TV3 code, TV4 vẫn có thể dùng Mock để test highlight `COMPARE_COUNT`).
+  - **TV3 (Phạm Anh Tuấn):** Đã bàn giao `LogicAgent` và `AgentBackend`. Hai lỗi adapter phát hiện khi review được ghi ở checklist bên dưới.
 - ⚠️ **Mình có đang block ai không?:**
   - TV4 gửi ảnh giao diện cho TV1 & TV5 đưa vào Báo cáo LaTeX.
 - 🛡️ **Quy tắc cô lập vùng code:**
@@ -76,11 +76,13 @@
 
 ### 4. Checklist hoàn thành Phase 2 (Rút gọn)
 
-- [ ] Tạo `RealBackend` kết nối `GameEngine` và `LogicAgent` của TV3 qua 6 hàm chuẩn.
-- [ ] Kiểm tra nút `Hint` và `Auto Solve` hoạt động chính xác với Agent thật.
-- [ ] Bổ sung hiệu ứng highlight 2 màu cho manh mối mở rộng `COMPARE_COUNT`.
-- [ ] Chụp bộ ảnh màn hình GUI chất lượng cao đưa vào thư mục `img/` trên trang Prism (hoặc gửi TV1 & TV5).
+- [x] Dùng `AgentBackend` của TV3 làm backend mặc định qua 6 hàm chuẩn. Load, New Game và `--real-puzzle` đi qua worker. Preset và Custom hỗ trợ 3×3, 4×4, 5×5.
+- [x] Smoke Qt offscreen với Agent thật đã qua 16 puzzle chính thức, gồm phán đoán, Hint, Step, Auto Solve, Restart, Load lỗi, preset và Custom.
+- [x] Highlight hai màu cho `COMPARE_COUNT`, hiển thị cả hai viền ở ô giao nhau. `PARITY` highlight một vùng. Đã kiểm tra Dark và Light trong smoke.
+- [ ] Bàn giao bộ ảnh GUI lên `img/` trên Prism hoặc gửi TV1/TV5. Công cụ capture đã xuất ảnh cục bộ, gồm banner lỗi, Auto Solve, SOLVED và highlight hai vùng.
 - [ ] Soạn thảo dàn ý kịch bản Video Demo cho Phase 3.
+
+**Còn mở sau review:** Nghiệm thu tương tác desktop với TV5. Adapter TV3 hiện gán avatar theo vị trí ô và có thể báo `SOLVED` nếu manh mối mở cuối cùng làm tri thức công khai mâu thuẫn. Loader engine yêu cầu JSON UTF-8 theo thứ tự row-major. Fixture Phase 1 đã xuất và JSON có BOM cần chuyển đổi trước khi nạp. Các mẫu puzzle chính thức đều qua smoke.
 
 > 💡 **Nhắc nhở:** Sau khi hoàn thành toàn bộ checklist trên, tiến hành tạo Pull Request từ `feature/gui-app` vào `develop` để chốt Code Freeze trước **23:59 Thứ Bảy, 21/11/2026**.
 

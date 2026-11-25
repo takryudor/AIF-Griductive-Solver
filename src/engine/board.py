@@ -43,6 +43,7 @@ class Cell:
     secret_role: str  # "CRIMINAL" hoặc "INNOCENT"
     is_revealed: bool
     clue: dict[str, Any]
+    face: str | None = None
 
 
 class Board:
@@ -79,9 +80,12 @@ class Board:
             clue = raw.get("clue")
             if not isinstance(clue, dict) or not isinstance(clue.get("params"), dict):
                 raise TypeError(f"Invalid clue at {coord}")
+            face = raw.get("face")
+            face = face.strip() if isinstance(face, str) else ""
             self._cells[coord] = Cell(
                 coord, raw["name"], raw["role"], raw["secret_role"],
                 raw["is_revealed_initially"], deepcopy(clue),
+                face=face or None,
             )
 
         if not any(cell.is_revealed for cell in self._cells.values()):
@@ -162,7 +166,7 @@ class Board:
     @classmethod
     def from_json(cls, file_path: str | Path) -> Board:
         """Nạp bàn cờ từ file JSON chuẩn."""
-        with open(file_path, encoding="utf-8") as source:
+        with open(file_path, encoding="utf-8-sig") as source:
             return cls(json.load(source))
 
     def get_region_cells(self, clue_params: dict[str, Any], anchor_coord: str | None = None) -> list[str]:

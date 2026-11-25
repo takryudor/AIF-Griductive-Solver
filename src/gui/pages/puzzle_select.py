@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLineEdit, QSlider, QSpinBox, QVBoxLayout, QWidget
 from .common import AppPage, make_button, make_label, panel
 from ..core.settings_store import SettingsStore
+from ..core.settings_store import BOUNDS
 from ..core.strings import UI
 from ..theme import THEME
 
@@ -78,10 +79,10 @@ class PuzzleSelect(AppPage):
         form.setSpacing(12)
         form.addRow(make_label(UI.custom_game, "sectionTitle"))
         self.size_spin = QSpinBox()
-        self.size_spin.setRange(2, 7)
+        self.size_spin.setRange(*BOUNDS["default_size"])
         self.size_spin.setValue(int(self.settings.get("default_size", 3)))
         self.size_slider = QSlider(Qt.Orientation.Horizontal)
-        self.size_slider.setRange(2, 7)
+        self.size_slider.setRange(*BOUNDS["default_size"])
         self.size_slider.setValue(self.size_spin.value())
         self.size_spin.valueChanged.connect(self.size_slider.setValue)
         self.size_slider.valueChanged.connect(self.size_spin.setValue)

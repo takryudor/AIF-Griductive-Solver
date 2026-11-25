@@ -1,6 +1,7 @@
 """Tests for the TV3 Board and GameEngine public boundary."""
 
 from pathlib import Path
+import hashlib
 import json
 
 import pytest
@@ -147,3 +148,30 @@ def test_board_validates_and_rejects_compound_clues() -> None:
         bad_data["cells"][0]["clue"]["params"] = bad_params
         with pytest.raises(ValueError):
             Board(bad_data)
+
+
+def test_load_utf8_with_and_without_bom(tmp_path: Path) -> None:
+    source = PUZZLE.read_text(encoding="utf-8")
+    plain = tmp_path / "plain.json"
+    bom = tmp_path / "bom.json"
+    plain.write_text(source, encoding="utf-8")
+    bom.write_text(source, encoding="utf-8-sig")
+
+    assert GameEngine(Board.from_json(bom)).get_public_state() == (
+        GameEngine(Board.from_json(plain)).get_public_state()
+    )
+
+
+@pytest.mark.parametrize(("size", "original_digest"), [
+    (3, "31bb34bd8825f448afee44a3db3d558b423641fd4d42a1c2532e343e6fc66a0c"),
+    (4, "bf8d124206d158ec7e7899a208b57a8b073eb298bd3e29fc60b4a637e539c742"),
+    (5, "def8b6f1deabf7001d56a745dba1ba105f54b610432cb4d39a1a36fdc9eaa727"),
+])
+def test_phase_one_fixtures_load_without_changing_cell_content(size: int, original_digest: str) -> None:
+    fixture = PUZZLE.parents[3] / "src" / "gui" / "mock" / "puzzles" / f"mock_{size}x{size}.json"
+    data = json.loads(fixture.read_text(encoding="utf-8"))
+    # Hash the pre-migration cell data by coordinate, independent of array order.
+    lookup = {cell["coord"]: cell for cell in data["cells"]}
+    canonical = json.dumps(lookup, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    assert hashlib.sha256(canonical).hexdigest() == original_digest
+    assert Board.from_json(fixture).get_all_coords() == [cell["coord"] for cell in data["cells"]]

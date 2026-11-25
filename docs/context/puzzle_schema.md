@@ -60,6 +60,9 @@ Mỗi phần tử trong mảng `cells` đại diện cho một ô trên bàn c�
    - `true`: Thẻ bài được lật ngửa ngay từ đầu ván chơi, tạo thành cơ sở tri thức công khai ban đầu ($KB_0$).
    - `false`: Thẻ bài đang úp, người chơi/Agent phải dùng logic chứng minh mới được lật mở.
 6. `clue` (*đối tượng*): Manh mối gắn liền với nhân vật này.
+7. `face` (*chuỗi, tùy chọn*): ID ảnh chân dung trong manifest của GUI. Đây là metadata hiển thị công khai, kể cả khi thẻ còn úp. Khi thiếu ID hoặc ID rỗng/không phải chuỗi, GUI dùng ID theo vị trí ô. Nếu kho ảnh không có ID được chọn, GUI hiển thị chữ cái đầu tên nhân vật.
+
+File JSON được đọc dưới dạng UTF-8, có thể kèm BOM.
 
 ---
 

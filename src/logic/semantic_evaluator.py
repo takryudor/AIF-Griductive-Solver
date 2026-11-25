@@ -147,14 +147,16 @@ class DirectSemanticEvaluator:
                 cells = region_cells
             elif params.get("targets"):
                 cells = params["targets"]
-            else:
+            elif "region_type" in params or "region_value" in params:
                 board_size = _infer_board_size(norm_assign, params)
                 cells = resolve_region(
                     board_size,
                     params,
                     max_cells=8 if in_compound else None,
-                    allow_empty=False,
+                    allow_empty=True,
                 )
+            else:
+                cells = []
 
             norm_cells = [c.strip().upper() for c in cells]
             if len(set(norm_cells)) != len(norm_cells):
