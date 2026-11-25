@@ -25,7 +25,7 @@ from .services.resources import resource_path
 from .services.screenshots import save_screenshot
 from .services.trace_export import export_trace
 from .theme.theme import (
-    CRT_TRANSITION_MS, DARK_THEME, DIALOG_DEPTH, LIGHT_THEME, NORMAL_MS, SPACING, THEME,
+    CRT_TRANSITION_MS, DARK_THEME, LIGHT_THEME, NORMAL_MS, SPACING, THEME,
     Theme, motion_duration, set_active_theme,
 )
 from .theme.stylesheet import build_palette, build_stylesheet
@@ -548,13 +548,13 @@ class MainWindow(QMainWindow):
     def _pause_settings(self) -> None:
         if self._settings_dialog is not None:
             self._settings_dialog.close()
-        dialog = RaisedDialog(self, settings=self.preferences, depth=DIALOG_DEPTH, panel_name="pauseSettingsPanel")
+        dialog = RaisedDialog(self, settings=self.preferences, panel_name="pauseSettingsPanel")
         dialog.setObjectName("pauseSettingsDialog")
         dialog.setWindowTitle(UI.settings)
         dialog.resize(620, 600)
         panel_layout = QVBoxLayout(dialog.panel)
         inset = SPACING[2]
-        panel_layout.setContentsMargins(inset, inset, inset, inset + DIALOG_DEPTH)
+        dialog.panel.set_face_margins(inset, inset, inset, inset)
         panel_layout.setSpacing(SPACING[1])
         panel_layout.addWidget(SettingsPanel(self.settings), 1)
         close_btn = RaisedButton(UI.resume, dialog.panel, settings=self.preferences)
@@ -678,6 +678,7 @@ class MainWindow(QMainWindow):
             if self.result_dialog is not None:
                 self.result_dialog.apply_settings()
 
+        theme_changed = restyle and self._resolve_theme() is not THEME.current
         if restyle:
             self._apply_appearance()
         elif motion_changed or key == "retro_effect":
@@ -686,7 +687,7 @@ class MainWindow(QMainWindow):
                     page.sync_retro()
 
         if restyle or motion_changed or key == "tooltips":
-            self.game.apply_settings()
+            self.game.apply_settings(preserve_popover=theme_changed or key == "theme")
 
     def _apply_appearance(self) -> None:
         theme = self._resolve_theme()
@@ -698,6 +699,8 @@ class MainWindow(QMainWindow):
         for page in self.pages.values():
             if isinstance(page, MenuPage):
                 page.apply_theme()
+        for dialog in self.findChildren(RaisedDialog):
+            dialog.apply_theme()
         scale = self.settings.get("font_scale", "normal")
         mode = str(self.settings.get("theme", "system")).lower()
         for value, action in self._font_actions.items():

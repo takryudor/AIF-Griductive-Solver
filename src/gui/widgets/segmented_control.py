@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QFontMetrics, QPaintEvent, QPainter, QPen
 from PySide6.QtWidgets import QAbstractButton, QFrame, QHBoxLayout, QSizePolicy, QWidget
 
 from src.gui.theme.theme import (
-    FAST_MS, INPUT_RADIUS, SPACING, THEME, motion_duration,
+    FAST_MS, SPACING, THEME, motion_duration,
 )
 
 
@@ -90,7 +90,7 @@ class ToggleSwitch(QAbstractButton):
         x = 3.0
         y = (self.height() - track_h) / 2.0
         track = QRectF(x, y, track_w, track_h)
-        radius = track_h / 2.0
+        radius = min(THEME.geometry.pill_radius, track_h / 2.0)
 
         checked = self.isChecked()
         fill = THEME.accent if checked else THEME.surface_raised
@@ -116,7 +116,9 @@ class ToggleSwitch(QAbstractButton):
         painter.setBrush(QColor(knob_color))
         stretch = knob_d * 0.12 * sin(pi * self._pos)
         knob = QRectF(knob_x, knob_y, knob_d, knob_d)
-        painter.drawEllipse(knob.adjusted(-stretch / 2, 0, stretch / 2, 0))
+        knob = knob.adjusted(-stretch / 2, 0, stretch / 2, 0)
+        knob_radius = min(THEME.geometry.pill_radius, knob.height() / 2)
+        painter.drawRoundedRect(knob, knob_radius, knob_radius)
 
         if self.text():
             painter.setFont(self.font())
@@ -181,7 +183,7 @@ class _SegmentButton(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
-        radius = INPUT_RADIUS
+        radius = THEME.geometry.choice_radius
         if self.isChecked():
             fill = THEME.primary_hover if self._hovered else THEME.accent
             fg = THEME.on_accent

@@ -3,7 +3,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QTextBrowser, QVBoxLayout
 
 from .common import AppPage, make_label, panel
 from ..core.strings import UI
-from ..theme.theme import PANEL_DEPTH, SPACING, ui_font
+from ..theme.theme import SPACING, ui_font
 from ..widgets.status_banner import StatusBanner
 
 
@@ -14,7 +14,7 @@ class HowToPlay(AppPage):
         row.setSpacing(SPACING[3])
         reading_frame = panel()
         reading_layout = QVBoxLayout(reading_frame)
-        reading_layout.setContentsMargins(SPACING[2], SPACING[2], SPACING[2], SPACING[2] + PANEL_DEPTH)
+        reading_frame.set_face_margins(*(SPACING[2],) * 4)
         self.browser = QTextBrowser(reading_frame)
         self.browser.setObjectName("readingPane")
         self.browser.setFrameShape(QFrame.Shape.NoFrame)
@@ -29,7 +29,7 @@ class HowToPlay(AppPage):
         frame = panel()
         frame.setMaximumWidth(352)
         layout = QVBoxLayout(frame)
-        layout.setContentsMargins(SPACING[3], SPACING[3], SPACING[3], SPACING[3] + PANEL_DEPTH)
+        frame.set_face_margins(*(SPACING[3],) * 4)
         layout.setSpacing(SPACING[2])
         layout.addWidget(make_label(UI.verdict_outcomes, "eyebrow"))
         for outcome, explanation in (

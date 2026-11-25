@@ -118,7 +118,12 @@ The Load dialog starts in `data/puzzles/` in a source checkout. Use the official
 Menu, puzzle selection, Settings, Light/Dark/System themes, Avatars, Help,
 About, pause and result dialogs are retained. Presets cover 3×3/4×4/5×5;
 custom games use the same sizes with a seed and difficulty. QSettings persists local preferences and
-best times. Reduced motion disables nonessential animation.
+best times. Reduced motion disables nonessential animation. The **Off**
+speed preset enables Reduced motion while preserving the last numeric
+duration. Choosing Fast, Normal or Slow resumes motion. **Retro effect**
+defaults to on and controls VHS motion on Dark Home. Static Dark grain also appears with reduced motion. Set
+**Auto-solve delay** (100–2000 ms) in Settings, including Settings opened
+from Pause. The value is saved and applied immediately to the solver timer.
 
 Click a card, or focus it with arrows and press Enter/Space, to open its
 popover. C/I selects a verdict. Selecting a public clue highlights its exact
@@ -144,33 +149,48 @@ and dialogs pause the session; returning does not silently restart Auto Solve.
 `theme/theme.py` contains both palettes, fonts, size tokens and motion.
 `theme/stylesheet.py` maps them to Qt controls. Dark, Light and System
 can change during a game. The three font stacks use installed serif, sans
-and mono families with system fallbacks. Text starts at 11 px and mono
-labels use 1.3 px tracking. The board uses depth as a progress cue.
-Face-down cards and buttons have a 4 px solid base, panels have 6 px,
-and application popovers and dialogs have 8 px. Revealed cards are flat.
-The raised face and its base use the same cached Qt drawing primitive.
+and mono families with system fallbacks. To change the app fonts, edit
+`FONT_STACKS` in `theme/theme.py` and restart the app. List preferred system
+families in order for each role. The stylesheet and custom painters use
+`font_family()` or `ui_font()` from that module. `FONT_SCALES` contains the
+three text-size multipliers. Text starts at 11 px and mono labels use
+1.3 px tracking.
 
-`widgets/raised_surface.py` is the single implementation of the effect:
+| `Theme.geometry` token | Dark · `surface_style="noir"` | Light · `surface_style="cute"` |
+| --- | ---: | ---: |
+| `card_depth` / `button_depth` | 0 / 0 px | 4 / 4 px |
+| `panel_depth` / `dialog_depth` | 0 / 0 px | 6 / 8 px |
+| `card_radius` / `panel_radius` / `input_radius` | 6 / 8 / 4 px | 6 / 8 / 5 px |
+| `button_radius` / `choice_radius` | 4 / 4 px | 8 / 10 px |
+| `pill_radius` | 4 px | 999 px, clamped to the shape |
+| `border_width` / `border_style` | 1 px solid | 1 px solid |
+| `progress_radius` | 1 px | 1.25 px |
 
-| Class | Use | Depth |
-| --- | --- | --- |
-| `RaisedSurface` | Paints a solid, unblurred base shifted down, then the face. It caches the rounded paths and takes the face rectangle, `depth`, `fill`, `edge` and `border`. | caller sets it |
-| `RaisedButton` | All push buttons. Hover lifts the face 1 px, pressed (or active Auto Solve) moves it down `depth - 1`, disabled is flat, keyboard focus draws a coral ring 2 px outside the face. | 4 px |
-| `RaisedPanel` | Panels, popovers and dialogs. Dialogs use a brighter border. | 6 px / 8 px |
-| `RaisedDialog` | Frameless translucent modal dialog (`ConfirmDialog`, `ResultDialog`, pause Settings) with an 8 px raised panel and a parent-window scrim; falls back cleanly to standard dialog framing when translucency is unavailable (`GRIDUCTIVE_NO_TRANSLUCENT=1`). | 8 px |
-| `CardWidget` | Draws the base inside the same transform as the face, so flip, shake and Hint pulse move both. Focus ring wraps both face and base. Depth eases to 0 on flip. | 4 px, then 0 |
+Use `RaisedButton` for Qt push-button behavior and `RaisedPanel` for containers.
+After creating the panel layout, call `set_face_margins(left, top, right, bottom)`
+with the padding measured from its face. The panel adds the active base depth
+when Qt restyles it. Use `level="dialog"` for a popover or dialog face and
+`level="flat"` when a panel should remain flat in Light. `RaisedDialog` adds
+the window scrim and adjusts its outer margin when the mode changes.
+`GRIDUCTIVE_NO_TRANSLUCENT=1` selects the standard framed fallback.
+
+Custom painters use `RaisedSurface` with a geometry role and read the current
+depth from `THEME.geometry` when calculating the face rectangle. The primitive
+caches its paths by dimensions and stroke width. Use semantic colors from the
+theme. Keyboard focus on raised buttons uses a coral ring with a 2 px gap.
+Cute buttons lift 1 px on hover and press down by `depth - 1`. Noir buttons
+use tonal states through `primary_pressed` and `secondary_pressed`.
 
 Layered workspace widgets added in Wave 2:
 
 - `widgets/panel_header.py` (`PanelHeader`): tracked uppercase mono header bar + hairline divider for Revealed Clues, Deduction Trace and Investigation Stats; Revealed Clues renders an intentional empty/guidance box when few clues are open.
 - `widgets/toolbar.py` (`ToolbarWidget`, `SegmentedProgressBar`): vertical left tool rail (Hint, Step, Auto Solve latched-coral when running, Restart) with shortcut tooltips, collapsing inline into the bottom stats panel below 1080 px width; N-segment progress bar (9/16/25 cells) and mono stat chips (`MOVES`, `REJECTED`, `HINTS`).
-- `widgets/home_hero.py` (`HomeHero`): three staggered decorative raised panels on Home using sample-only copy, non-focusable, hidden below 1120 px width.
 - `widgets/hint_overlay.py` (`HintConnectorOverlay`): non-blocking (`WA_TransparentForMouseEvents`) amber Bezier connector with endpoint dots and target spotlight ring linking a public hint clue to its target card; clears on any subsequent action or navigation.
 - `widgets/segmented_control.py` (`ToggleSwitch`, `SegmentedControl`): Settings toggles and segmented selectors (Theme, Font scale, Animation speed presets, Default difficulty) bound directly to existing `SettingsStore` keys.
 - `widgets/board_widget.py`: cached per-size dot backdrop and subtle axis tick marks behind the opaque cards.
 
-Coral is limited to primary buttons, focus rings, selected items, progress and
-small accents. It is never a card, banner or region-highlight fill or border.
+Coral marks primary buttons, focus, selection and progress. A face-down Noir
+card uses the focus color on hover to signal interaction.
 Criminal cards use wine-pink, always carry the `CRIMINAL` label and a diamond
 icon; Innocent cards carry `INNOCENT` and a check icon. Hint and
 `NOT_PROVABLE` use amber. Do not add hex literals outside `theme/`.
@@ -181,12 +201,14 @@ icon; Innocent cards carry `INNOCENT` and a check icon. Hint and
 | `surface` (`panel`) | `#272220` | `#FBF8F3` |
 | `surface_raised` (`raised`) | `#2F2926` | `#FFFFFF` |
 | `card_hidden` (`hidden`) | `#302A27` | `#FFFDF9` |
-| `border`, `border_subtle` (`divider`) | `#8D8077`, `#4B423D` | `#8B7D70`, `#D6CBBD` |
+| `hidden_border` / `hidden_pressed` | `#C6B6A4` / `#241E1B` | `#8B7D70` / `#F3E9DF` |
+| `primary_pressed` / `secondary_pressed` | `#DD796F` / `#292320` | `#EE857B` / `#FFFDF9` |
+| `border`, `border_subtle` (`divider`) | `#A19488`, `#4B423D` | `#8B7D70`, `#D6CBBD` |
 | `text`, `text_muted` (`secondary`), `text_faint` (`muted`) | `#F1EAE2`, `#B3A99F`, `#ACA39A` | `#2B2521`, `#5F564E`, `#6A6057` |
 | `accent` (`primary`), `on_accent` (`primary_text`) | `#F4938B`, `#2A1512` | `#EE857B`, `#2B1512` |
 | `accent_border` / `accent_edge` | `#9F645C` / `#B85A54` | `#8D3229` / `#C25A52` |
-| `button` (`secondary_button`) / `button_edge` | `#3A3330` / `#1A1513` | `#FFFDF9` / `#CDBFAD` |
-| `card_hidden_edge` / `panel_edge` | `#1A1513` / `#181311` | `#D4C7B5` / `#CDBFAD` |
+| `button` (`secondary_button`) / `button_edge` | `#3A3330` / `#100C0A` | `#FFFDF9` / `#CDBFAD` |
+| `card_hidden_edge` / `panel_edge` | `#100C0A` / `#100C0A` | `#D4C7B5` / `#CDBFAD` |
 | `disabled` / `focus` | `#3F3733` / `#F4938B` | `#EAE1D6` / `#B94B47` |
 | Innocent fill / border / text | `#1F3B2E` / `#5CBF8E` / `#D4EEE0` | `#DDEFE4` / `#3A8C63` / `#1B4632` |
 | Criminal fill / border / text | `#3E1721` / `#CB466E` / `#F8D5DC` | `#F8DDE1` / `#B83250` / `#6B1427` |
@@ -202,7 +224,7 @@ with a distinct symbol.
 | Measured color pair | Dark | Light |
 | --- | ---: | ---: |
 | Lowest text contrast | 4.69:1 | 4.74:1 |
-| Lowest active indicator and outline contrast | 3.01:1 | 3.08:1 |
+| Lowest measured indicator and outline contrast | 3.04:1 | 3.08:1 |
 | Dark coral outer border (`#9F645C`) on `bg` / `surface` / `surface_raised` | 3.66 / 3.33 / 3.01:1 | 7.06 / 7.57 / 7.89:1 |
 | Primary button text | 7.73:1 | 6.79:1 |
 | Secondary button text | 10.38:1 | 14.88:1 |
@@ -218,12 +240,14 @@ The two color-vision simulations use the Machado 2009 matrices at severity 1.0.
 | Light | 30.06 | 29.54 | 23.97 |
 
 
-Card, panel and input radii are 12, 16 and 10 px. Pill controls use the
-999 px token clamped to their rendered size for Qt. The spacing scale is
-4, 8, 12, 16, 24 and 32 px. A card's frame, labels, portrait and clue are
-painted together with the solid base. The outgoing face loses depth during
-the first half of the flip. The snapshot switches when horizontal scale
-reaches zero, and the revealed face opens flat. A bounded text preview elides long clues and the
+Noir face-down cards use a brighter outline, four inset corner marks and a
+darker pressed fill. The outline and corner marks also identify hidden
+cards in grayscale. Cute face-down cards use a 4 px base as a progress cue.
+Revealed cards sit flat in both modes. The face, outline, portrait, labels
+and base share the same transformation during flip, Hint pulse and shake.
+The outgoing Cute base tapers before the card switches to its revealed data
+at progress 0.5. Theme switches settle any active card motion and redraw
+with the new tokens. A bounded text preview elides long clues and the
 popover shows the full clue.
 
 Motion uses 120 ms for short transitions, 220 ms for normal transitions and
@@ -232,6 +256,42 @@ reference. The flip uses InOutCubic. Shake, Hint pulse and surface fades use
 OutCubic. Reduced motion settles the final state immediately. Closing a
 surface cancels its active fade and releases input immediately.
 
+## Home title menu
+
+`pages/main_menu.py` lays out the serif title, a vertical list of actions and
+the centered avatar strip. `MENU_TITLE_RANGE` sets the title's size limits
+and `MENU_ITEM_TEXT` sets the base size of each action. Use ↑/↓ to cycle
+through the available actions, Tab to move focus, and Enter or Space to
+activate. Moving the pointer over an action transfers focus to it, so
+mouse and keyboard share one selection with coral chevrons and an outline.
+Continue is visible only while a game can be resumed.
+File, Game, View and Help remain available, and the status bar returns when
+leaving Home.
+
+The sample board, clue and banner still live in
+`widgets/home_hero.py`. To restore the illustration for a demo, import
+`HomeHero` in `pages/main_menu.py`, create it in `MainMenu.__init__` and
+add it alongside the centered column in a horizontal layout. Give it room
+at wide widths and hide it at compact widths. The current title menu uses
+`FaceRepository` for its portrait strip.
+
+`RetroOverlay` uses four cached scanline and grain tiles at 10 fps and a
+vignette painted behind the Dark menu content. The REC dot uses
+`criminal_border`. `RETRO_FRINGE` defines the red and cyan offsets used in
+the brief title tracking effect. The overlay accepts no mouse or keyboard
+input. Its clocks pause when the window is hidden or minimized, stop on
+other pages, and restart the menu counter after returning to Home.
+
+The Light menu uses a centered 6 px frame around the title, navigation and
+portrait strip. The Dark menu draws its typography directly over the background.
+Puzzle selection, How to Play, Settings and About share the centered serif
+header. A static grain and scanline tile is composited into each Dark page
+background by size and device-pixel ratio, including the Game page. The board
+uses its own opaque backdrop, and the cards paint opaque faces over it.
+Clean Home captures keep static grain and omit the live VHS layer. When a
+secondary page has Retro effect active, the default clean capture removes the
+grain from that export. `include_retro=True` retains it.
+
 ## Verification and media
 
 Run from the repository root:
@@ -239,8 +299,22 @@ Run from the repository root:
 ```bash
 python -m pytest tests -q
 QT_QPA_PLATFORM=offscreen python -m src.gui.tools.smoke_gui
-QT_QPA_PLATFORM=offscreen python -m src.gui.tools.capture_all_screenshots --output-dir /tmp/griductive-raised/after
-QT_QPA_PLATFORM=offscreen python -m src.gui.tools.capture_card_frames --output-dir /tmp/griductive-raised/frames
+```
+
+Run the capture tools from a temporary directory with the checkout on the
+Python path. Add `--include-retro` to export a separate
+`home-retro-dark.png` alongside the clean report set.
+
+```bash
+repo_dir="$PWD"
+mkdir -p /tmp/griductive-menu
+(
+  cd /tmp/griductive-menu
+  export PYTHONPATH="$repo_dir"
+  export QT_QPA_PLATFORM=offscreen
+  python -m src.gui.tools.capture_all_screenshots --output-dir after --include-retro
+  python -m src.gui.tools.capture_card_frames --output-dir after/frames
+)
 ```
 
 The GUI tests exercise contrast, pixel-bounded card animation and minimum-window
@@ -250,8 +324,10 @@ the existing load rejection and session preservation. The suite also covers
 verdicts, Hint, Auto Solve, Restart, invalid loads, custom games and region
 highlighting.
 
-The media tools write 2× PNG files for both palettes, including minimum-window
-boards and deterministic flip frames at progress 0, .25, .5, .75 and 1.
+The media tools write 2× PNG files for both palettes, including clean menus
+at the minimum size, 1920×1080 and 2560×1440, minimum-window boards,
+Dark grayscale boards, input focus, button states, modal windows and
+deterministic flip frames at progress 0, .25, .5, .75 and 1.
 The `--output-dir` option keeps these captures out of the checkout. Runtime
 captures use `screenshots/` and rotating logs use `logs/gui.log`. Trace export
 writes public text and JSON.

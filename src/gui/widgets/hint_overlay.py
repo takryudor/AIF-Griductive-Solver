@@ -7,7 +7,7 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QPaintEvent, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
-from src.gui.theme.theme import CARD_RADIUS, ENTER_EASING, NORMAL_MS, THEME, motion_duration
+from src.gui.theme.theme import ENTER_EASING, NORMAL_MS, THEME, motion_duration
 
 
 class HintConnectorOverlay(QWidget):
@@ -146,7 +146,8 @@ class HintConnectorOverlay(QWidget):
         ring_pen = QPen(amber, 2.2)
         painter.setPen(ring_pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(target_rect, CARD_RADIUS, CARD_RADIUS)
+        radius = THEME.geometry.card_radius
+        painter.drawRoundedRect(target_rect, radius, radius)
 
         endpoints = self._endpoints()
         if endpoints is None:

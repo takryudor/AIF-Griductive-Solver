@@ -4,7 +4,6 @@ from typing import Any
 
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from src.gui.core.strings import UI
-from src.gui.theme.theme import DIALOG_DEPTH
 from .raised_dialog import RaisedDialog
 from .raised_surface import RaisedButton
 
@@ -13,12 +12,12 @@ class ConfirmDialog(RaisedDialog):
     """Return Accepted only when the user explicitly confirms."""
     def __init__(self, title: str = UI.discard_title, message: str = UI.discard_message,
                  parent: QWidget | None = None, *, settings: Any = None) -> None:
-        super().__init__(parent, settings=settings, depth=DIALOG_DEPTH, panel_name="confirmPanel")
+        super().__init__(parent, settings=settings, panel_name="confirmPanel")
         self.setObjectName("confirmDialog")
         self.setWindowTitle(title)
         self.setMinimumWidth(396)
         layout = QVBoxLayout(self.panel)
-        layout.setContentsMargins(24, 22, 24, 22 + DIALOG_DEPTH)
+        self.panel.set_face_margins(24, 22, 24, 22)
         layout.setSpacing(16)
         heading = QLabel(title, self.panel)
         heading.setWordWrap(True)

@@ -1,41 +1,51 @@
 """Shared solid-depth painting and native Qt controls that use it."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QPaintEvent, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import QApplication, QFrame, QPushButton, QStyle, QStyleOptionButton, QWidget
 
 from src.gui.theme.theme import (
-    BUTTON_DEPTH, DIALOG_DEPTH, ENTER_EASING, PANEL_DEPTH, PANEL_RADIUS, BUTTON_RADIUS,
-    PRESS_MS, THEME, motion_duration,
+    ENTER_EASING, PRESS_MS, THEME, motion_duration,
 )
 
 
 class RaisedSurface:
     """Cache a local rounded path and translate it when drawing either layer."""
 
-    def __init__(self, radius: float) -> None:
-        self.radius = radius
+    def __init__(
+        self, kind: Literal["card", "panel", "input", "button"] = "panel", *, radius_offset: int = 0,
+    ) -> None:
+        self._kind = kind
+        self._radius_offset = radius_offset
         self._geometry: tuple[float, float, float, float] | None = None
         self._path = QPainterPath()
         self._edge_path = QPainterPath()
 
+    @property
+    def radius(self) -> float:
+        return max(0, getattr(THEME.geometry, f"{self._kind}_radius") + self._radius_offset)
+
     def paint(
         self, painter: QPainter, face_rect: QRectF, *, depth: float = 0.0,
         fill: QColor | str | None = None, edge: QColor | str | None = None,
-        border: QColor | str | None = None, border_width: float = 1.0,
-        border_style: Qt.PenStyle = Qt.PenStyle.SolidLine,
+        border: QColor | str | None = None, border_width: float | None = None,
+        border_style: Qt.PenStyle | None = None,
     ) -> None:
+        geometry_tokens = THEME.geometry
+        if border_width is None:
+            border_width = geometry_tokens.border_width
+        radius = self.radius
         width, height = face_rect.width(), face_rect.height()
         inset = border_width / 2
         if width <= 2 * inset or height <= 2 * inset:
             return
-        geometry = (width, height, self.radius, inset)
+        geometry = (width, height, radius, inset)
         if geometry != self._geometry:
             self._geometry = geometry
-            radius = max(0.0, min(self.radius, width / 2 - inset, height / 2 - inset))
+            radius = max(0.0, min(radius, width / 2 - inset, height / 2 - inset))
             self._path = QPainterPath()
             self._path.addRoundedRect(QRectF(inset, inset, width - 2 * inset, height - 2 * inset), radius, radius)
             self._edge_path = QPainterPath()
@@ -44,14 +54,14 @@ class RaisedSurface:
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.translate(face_rect.x(), face_rect.y())
-        if depth > 0 and edge is not None:
+        if depth > 0 and edge is not None and geometry_tokens.panel_depth:
             painter.translate(0, depth)
             painter.fillPath(self._edge_path, QColor(edge))
             painter.translate(0, -depth)
         if fill is not None:
             painter.fillPath(self._path, QColor(fill))
         if border is not None:
-            painter.strokePath(self._path, QPen(QColor(border), border_width, border_style))
+            painter.strokePath(self._path, QPen(QColor(border), border_width, border_style or geometry_tokens.border_style))
         painter.restore()
 
 
@@ -60,15 +70,36 @@ class RaisedPanel(QFrame):
 
     def __init__(
         self, parent: QWidget | None = None, flags: Qt.WindowType = Qt.WindowType.Widget, *,
-        depth: int = PANEL_DEPTH, radius: float = PANEL_RADIUS,
+        level: Literal["panel", "dialog", "flat"] = "panel", kind: Literal["panel", "input"] = "panel",
     ) -> None:
         super().__init__(parent, flags)
-        self.depth = depth
-        self._surface = RaisedSurface(radius)
+        self._level = level
+        self._surface = RaisedSurface(kind)
+        self._face_margins: tuple[int, int, int, int] | None = None
         self.setProperty("raisedSurface", True)
 
+    @property
+    def depth(self) -> int:
+        if self._level == "flat":
+            return 0
+        return getattr(THEME.geometry, f"{self._level}_depth")
+
+    def set_face_margins(self, left: int, top: int, right: int, bottom: int) -> None:
+        self._face_margins = left, top, right, bottom
+        self._sync_margins()
+
+    def _sync_margins(self) -> None:
+        if self._face_margins is not None:
+            left, top, right, bottom = self._face_margins
+            self.layout().setContentsMargins(left, top, right, bottom + self.depth)
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.StyleChange:
+            self._sync_margins()
+
     def surface_colors(self) -> tuple[str, str]:
-        if self.depth == DIALOG_DEPTH:
+        if self._level == "dialog":
             return THEME.surface_raised, THEME.text_faint
         return THEME.surface, THEME.border
 
@@ -99,8 +130,8 @@ class RaisedButton(QPushButton):
         super().__init__(text, parent)
         self.setProperty("raisedButton", True)
         self._settings = settings
-        self._surface = RaisedSurface(BUTTON_RADIUS)
-        self._focus = RaisedSurface(BUTTON_RADIUS)
+        self._surface = RaisedSurface("button")
+        self._focus = RaisedSurface("button")
         self._offset = 0.0
         self._hovered = False
         self._keyboard_focus = False
@@ -112,7 +143,7 @@ class RaisedButton(QPushButton):
         self.toggled.connect(lambda checked: self._sync_offset())
 
     def sizeHint(self) -> QSize:
-        return super().sizeHint() + QSize(0, BUTTON_DEPTH + 4)
+        return super().sizeHint() + QSize(0, THEME.geometry.button_depth + 4)
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
@@ -151,6 +182,7 @@ class RaisedButton(QPushButton):
         super().changeEvent(event)
         if event.type() in (QEvent.Type.EnabledChange, QEvent.Type.StyleChange):
             self._sync_offset(animate=False)
+            self.updateGeometry()
 
     def _set_offset(self, offset: float) -> None:
         self._offset = offset
@@ -158,11 +190,12 @@ class RaisedButton(QPushButton):
 
     def _sync_offset(self, animate: bool = True) -> None:
         self._press_animation.stop()
-        if not self.isEnabled():
+        depth = THEME.geometry.button_depth
+        if not self.isEnabled() or not depth:
             self._set_offset(0.0)
             return
         latched = self.property("role") == "auto" and self.isChecked()
-        offset = float(BUTTON_DEPTH - 1) if (self.isDown() or latched) else -float(self._hovered)
+        offset = float(depth - 1) if (self.isDown() or latched) else -float(self._hovered)
         settings = self._settings
         if settings is None:
             settings = getattr(self.window(), "preferences", None)
@@ -175,25 +208,41 @@ class RaisedButton(QPushButton):
         else:
             self._set_offset(offset)
 
-    def _colors(self) -> tuple[str, str, str, str]:
+    def _colors(self) -> tuple[str | QColor, str, str | QColor, str]:
         if not self.isEnabled():
             return THEME.disabled, THEME.button_edge, THEME.border, THEME.text_faint
         role = self.property("role")
+        noir = THEME.surface_style == "noir"
+        down = self.isDown()
+        hover = self._hovered and not down
         if role == "secondary" or (role == "auto" and not self.isChecked()):
-            fill = THEME.secondary_hover if self._hovered and not self.isDown() else THEME.button
-            return fill, THEME.button_edge, THEME.border, THEME.text
-        if role in ("criminal", "innocent"):
-            fill, border, _, text = THEME.card(role)
+            fill = THEME.secondary_pressed if noir and down else THEME.secondary_hover if hover else THEME.button
+            border = THEME.text_faint if noir and hover else THEME.border
+            return fill, THEME.button_edge, border, THEME.text
+        if role in ("criminal", "innocent", "hint"):
+            if role == "hint":
+                fill, border, text = THEME.not_provable, THEME.hint, THEME.text
+            else:
+                fill, border, _, text = THEME.card(role)
+            if noir:
+                color = QColor(fill)
+                if down:
+                    fill = color.darker(120)
+                elif hover:
+                    fill = color.lighter(120)
+                    border = QColor(border).lighter(120)
             return fill, THEME.button_edge, border, text
-        fill = THEME.primary_hover if self._hovered and not self.isDown() else THEME.accent
-        return fill, THEME.accent_edge, THEME.accent_border, THEME.on_accent
+        fill = THEME.primary_pressed if noir and down else THEME.primary_hover if hover else THEME.accent
+        border = THEME.on_accent if noir and down else THEME.accent_border
+        return fill, THEME.accent_edge, border, THEME.on_accent
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         fill, edge, border, text = self._colors()
         inset = self._face_inset
-        depth = BUTTON_DEPTH - self._offset if self.isEnabled() else 0
-        face = QRectF(self.rect()).adjusted(inset, inset, -inset, -BUTTON_DEPTH - inset)
+        base_depth = THEME.geometry.button_depth
+        depth = base_depth - self._offset if self.isEnabled() else 0
+        face = QRectF(self.rect()).adjusted(inset, inset, -inset, -base_depth - inset)
         face.translate(0, self._offset)
         self._surface.paint(painter, face, depth=depth, fill=fill, edge=edge, border=border)
         if self.hasFocus() and self._keyboard_focus and self.isEnabled():

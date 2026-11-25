@@ -2,16 +2,17 @@
 from __future__ import annotations
 from typing import Any
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QHideEvent, QResizeEvent
+from PySide6.QtGui import QHideEvent, QPainter, QResizeEvent
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QVBoxLayout, QWidget
 from src.gui.core.models import ClueView, PublicState
-from src.gui.theme.theme import PANEL_DEPTH, SPACING
+from src.gui.theme.theme import SPACING
 from src.gui.widgets.board_widget import BoardWidget
 from src.gui.widgets.busy_overlay import BusyOverlay
 from src.gui.widgets.character_popover import CharacterPopover
 from src.gui.widgets.clue_panel import CluePanel
 from src.gui.widgets.hint_overlay import HintConnectorOverlay
 from src.gui.widgets.pause_menu import PauseMenu
+from src.gui.widgets.page_backdrop import PageBackdrop
 from src.gui.widgets.raised_surface import RaisedPanel
 from src.gui.widgets.status_banner import StatusBanner
 from src.gui.widgets.toolbar import ToolbarWidget
@@ -38,7 +39,8 @@ class GamePage(QWidget):
         super().__init__(parent)
         self.faces, self.settings = faces, settings
         self.setObjectName("gamePage")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self._backdrop = PageBackdrop()
         self.state: PublicState | None = None
         self.popover: CharacterPopover | None = None
         self._busy = False
@@ -80,7 +82,7 @@ class GamePage(QWidget):
         self.side_panel.setMaximumWidth(352)
         notes = QVBoxLayout(self.side_panel)
         padding = SPACING[2]
-        notes.setContentsMargins(padding, padding, padding, padding + PANEL_DEPTH)
+        self.side_panel.set_face_margins(padding, padding, padding, padding)
         notes.setSpacing(SPACING[2])
         self.clues = CluePanel(self.side_panel, settings=self.settings)
         self.clues.list_widget.setMinimumHeight(70)
@@ -218,7 +220,7 @@ class GamePage(QWidget):
     def hide_pause(self) -> None:
         self.paused_overlay.hide()
 
-    def apply_settings(self) -> None:
+    def apply_settings(self, *, preserve_popover: bool = False) -> None:
         self.update_theme()
         self.toolbar.apply_settings()
         self.board.apply_settings()
@@ -226,7 +228,13 @@ class GamePage(QWidget):
         self.hint_overlay.apply_settings()
         self.paused_overlay.apply_settings()
         self.busy_overlay.apply_settings()
-        self.close_popover()
+        if not preserve_popover:
+            self.close_popover()
+        elif self.popover is not None:
+            self.popover.apply_theme()
+            anchor = self.board.cards.get(self.popover.cell.coord)
+            if anchor is not None:
+                self.popover.place(anchor)
 
     def update_theme(self) -> None:
         self.clues.update_theme()
@@ -234,6 +242,9 @@ class GamePage(QWidget):
 
     def set_presentation(self, enabled: bool) -> None:
         self.toolbar.set_presentation(enabled)
+
+    def paintEvent(self, event) -> None:
+        self._backdrop.paint(self, QPainter(self), event.rect())
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)

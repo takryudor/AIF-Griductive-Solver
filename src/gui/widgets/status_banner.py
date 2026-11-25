@@ -6,7 +6,7 @@ from typing import Any
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from src.gui.core.strings import UI
-from src.gui.theme.theme import FAST_MS, INPUT_RADIUS, PANEL_DEPTH, THEME, ui_font
+from src.gui.theme.theme import FAST_MS, THEME, ui_font
 
 from .motion import SurfaceFade
 from .raised_surface import RaisedPanel
@@ -18,13 +18,13 @@ class StatusBanner(RaisedPanel):
         parent: QWidget | None = None,
         *,
         settings: Any = None,
-        depth: int = PANEL_DEPTH,
+        depth: int | None = None,
     ) -> None:
-        super().__init__(parent, depth=depth, radius=INPUT_RADIUS)
+        super().__init__(parent, level="flat" if depth == 0 else "panel", kind="input")
         self.setObjectName("statusBanner")
         self._fade = SurfaceFade(self, settings, FAST_MS)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8 + depth)
+        self.set_face_margins(12, 8, 12, 8)
         layout.setSpacing(4)
         self.title_label = QLabel(self)
         self.title_label.setObjectName("bannerTitle")

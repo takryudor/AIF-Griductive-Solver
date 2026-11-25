@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 from .common import AppPage, editorial_rule, make_button, make_label, panel
 from ..core.settings_store import BOUNDS, SettingsStore
 from ..core.strings import UI
-from ..theme.theme import PANEL_DEPTH, SPACING
+from ..theme.theme import SPACING
 from ..widgets.segmented_control import SegmentedControl, ToggleSwitch
 
 
@@ -44,7 +44,7 @@ class SettingsPanel(QWidget):
     def _preferences(self) -> QFrame:
         frame = panel()
         self.form = QFormLayout(frame)
-        self.form.setContentsMargins(SPACING[4], SPACING[4], SPACING[4], SPACING[4] + PANEL_DEPTH)
+        frame.set_face_margins(*(SPACING[4],) * 4)
         self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.form.setHorizontalSpacing(SPACING[3])
@@ -95,7 +95,7 @@ class SettingsPanel(QWidget):
     def _records(self) -> QFrame:
         frame = panel()
         layout = QVBoxLayout(frame)
-        layout.setContentsMargins(SPACING[4], SPACING[4], SPACING[4], SPACING[4] + PANEL_DEPTH)
+        frame.set_face_margins(*(SPACING[4],) * 4)
         layout.setSpacing(SPACING[2])
         layout.addWidget(make_label(UI.best_times, "eyebrow"))
         self.best_labels = [make_label("", "muted") for _ in range(6)]

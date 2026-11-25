@@ -3,7 +3,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen, QStaticText, QTransform
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
 
-from ..theme.theme import INPUT_RADIUS, MENU_ITEM_TEXT, RETRO_FRINGE, THEME, ui_font
+from ..theme.theme import MENU_ITEM_TEXT, RETRO_FRINGE, THEME, ui_font
 
 
 class MenuItem(QAbstractButton):
@@ -79,7 +79,8 @@ class MenuItem(QAbstractButton):
         rect = QRectF(self.rect())
         if selected:
             painter.setPen(QPen(QColor(THEME.focus), 1.5))
-            painter.drawRoundedRect(rect.adjusted(2, 2, -2, -2), INPUT_RADIUS, INPUT_RADIUS)
+            radius = THEME.geometry.choice_radius
+            painter.drawRoundedRect(rect.adjusted(2, 2, -2, -2), radius, radius)
 
         painter.setFont(self._font)
         ink = THEME.text_faint if not enabled else THEME.text_muted
@@ -103,6 +104,17 @@ class MenuTitle(QWidget):
         self._font = None
         self._pixels = 0
         self._tracking = False
+        self.set_size(pixels)
+
+    @property
+    def text_width(self) -> float:
+        return self._text.size().width()
+
+    def fit(self, pixels: int, width: int) -> None:
+        font = ui_font("serif", pixels)
+        actual = QFontMetrics(font).horizontalAdvance(self.accessibleName())
+        if actual > width:
+            pixels = max(1, int(pixels * width / actual) - 1)
         self.set_size(pixels)
 
     def set_size(self, pixels: int) -> None:

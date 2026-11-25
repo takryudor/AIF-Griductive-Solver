@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPaintEvent, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 from src.gui.core.strings import UI
-from src.gui.theme.theme import DIALOG_DEPTH, NORMAL_MS, PANEL_RADIUS, THEME, motion_duration, ui_font
+from src.gui.theme.theme import NORMAL_MS, THEME, motion_duration, ui_font
 from .raised_surface import RaisedSurface
 
 
@@ -15,7 +15,7 @@ class BusyOverlay(QWidget):
     def __init__(self, parent: QWidget | None = None, *, settings: Any = None) -> None:
         super().__init__(parent)
         self._angle = 0
-        self._surface = RaisedSurface(PANEL_RADIUS)
+        self._surface = RaisedSurface()
         self._label_font = ui_font()
         self.settings = settings
         self._timer = QTimer(self)
@@ -53,7 +53,7 @@ class BusyOverlay(QWidget):
         painter.fillRect(self.rect(), scrim)
         center = self.rect().center()
         panel = QRectF(center.x() - 105, center.y() - 57, 210, 114)
-        self._surface.paint(painter, panel, depth=DIALOG_DEPTH, fill=THEME.surface_raised,
+        self._surface.paint(painter, panel, depth=THEME.geometry.dialog_depth, fill=THEME.surface_raised,
                             edge=THEME.panel_edge, border=THEME.text_faint)
         painter.setPen(QPen(QColor(THEME.focus), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawArc(QRectF(center.x() - 13, center.y() - 33, 26, 26), -self._angle * 16, 260 * 16)

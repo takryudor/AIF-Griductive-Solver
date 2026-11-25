@@ -192,6 +192,20 @@ Chia cửa sổ thành 3 khu vực trực quan:
 - Hộp thoại modal (`ConfirmDialog`, `ResultDialog`, Settings trong Pause) dùng `RaisedDialog` frameless nền trong suốt kèm scrim làm tối cửa sổ cha và đáy 8 px; tự dự phòng khung chuẩn khi không có compositor.
 - Cấu trúc panel nhiều lớp Đợt 2: `PanelHeader` (mono hoa + kẻ mảnh) và trạng thái hướng dẫn khi ít clue; thanh công cụ dọc bên trái bàn cờ (Hint, Step, Auto Solve lún + san hô khi chạy, Restart) tự thu gọn ngang ở cửa sổ hẹp; thanh tiến độ chia $N$ đoạn (`9/16/25`) kèm chip thống kê mono; `HomeHero` minh họa 3 lớp bằng dữ liệu mẫu; `HintConnectorOverlay` nối đường hổ phách không chặn chuột từ clue tới ô đích; `ToggleSwitch` và `SegmentedControl` ở Settings giữ nguyên khóa `SettingsStore`; nền chấm mờ cache theo kích thước cùng tick mark hàng/cột.
 
+### Cập nhật màn hình tiêu đề TV4 (25/11/2026)
+
+- Dark dùng đáy đặc tối hơn cho nút phụ, thẻ úp, panel và dialog. Độ dày và phép biến đổi của thẻ lật giữ nguyên.
+- Menu chính dùng cột chữ căn giữa với điều hướng ↑/↓, Tab, Enter và Space. Chuột và bàn phím chia sẻ một mục chọn có viền san hô. Chọn puzzle, How to Play, Settings và About dùng tiêu đề serif căn giữa, khối nổi và hạt nền tĩnh trong Dark. VHS động chỉ chạy ở Home. Light dùng nền be phẳng.
+- **Auto-solve delay** được chỉnh và lưu trong Settings, kể cả khi mở Settings từ Pause. About hiển thị tên, MSSV và phân công của năm thành viên theo README gốc.
+- Bộ chụp báo cáo xuất menu sạch ở ba kích thước. Thêm `--include-retro` để lấy riêng `home-retro-dark.png`. Xem [README GUI](../src/gui/README.md#verification-and-media).
+
+### Hai chế độ bề mặt Noir và Cute (25/11/2026)
+
+- Dark Noir dùng depth 0, viền 1 px và bo thẻ/panel/ô nhập 6/8/4 px. Thẻ úp dùng viền sáng và bốn dấu góc để phân biệt trong ảnh xám. Hover đổi viền san hô, press làm nền tối. Hạt và scanline tĩnh nằm sau mọi trang Dark. Bàn cờ có nền riêng. VHS động theo công tắc Retro effect trên Home.
+- Light Cute dùng depth 4/6/8 px, bo thẻ/panel/ô nhập 6/8/5 px, nút thường 8 px. Nút gạt và bộ chọn giữ độ bo cũ. Khung menu 6 px bao tiêu đề, mục điều hướng và avatar. Các điều khiển cỡ bàn, spinbox và combobox dùng viền focus san hô.
+- Cả hai dùng chung `RaisedSurface`, `RaisedPanel`, `RaisedButton` và `RaisedDialog`. Qt cập nhật palette, bán kính, độ dày và padding theo theme đang hoạt động. Khi đổi theme lúc thẻ lật, thẻ chuyển tới mặt cuối với token hiện tại. Modal vẫn mở và Auto Solve tiếp tục chạy khi đổi theme giữa ván.
+- Bảng geometry, màu và cách thêm widget nằm trong [README GUI](../src/gui/README.md#tactile-editorial-theme). Lệnh chụp offscreen xuất ảnh xám Dark, trạng thái nút, focus, modal và 20 frame lật tất định.
+
 ### 6. Checklist trước Pull Request
 
 - [x] Đối chiếu phạm vi cả `git diff --stat develop...HEAD` và working tree với `develop`: chỉ `src/gui/**`, `docs/tv4_vh_gui.md` và các thao tác xóa được phép (`main.py`, `requirements-dev.txt`, `tests/gui/**`).

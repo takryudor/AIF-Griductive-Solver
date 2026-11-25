@@ -3,13 +3,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import cache
-from typing import Any
+from typing import Any, Literal
 
-from PySide6.QtCore import QEasingCurve
+from PySide6.QtCore import QEasingCurve, Qt
 from PySide6.QtGui import QFont, QFontDatabase
 
-CARD_RADIUS, PANEL_RADIUS, INPUT_RADIUS, BUTTON_RADIUS = 2, 3, 2, 3
-BUTTON_DEPTH, CARD_DEPTH, PANEL_DEPTH, DIALOG_DEPTH = 4, 4, 6, 8
 SPACING = (4, 8, 12, 16, 24, 32)
 MIN_TEXT, META_TEXT, BODY_TEXT, SECTION_TEXT, TITLE_TEXT, HERO_TEXT = 11, 12, 14, 18, 32, 56
 MENU_TITLE_RANGE, MENU_PAGE_TITLE_TEXT, MENU_ITEM_TEXT = (48, 140), 44, 16
@@ -44,8 +42,13 @@ def font_family(role: str) -> str:
 
 
 def ui_font(role: str = "sans", size: int = BODY_TEXT, bold: bool = False) -> QFont:
+    return QFont(_cached_font(role, max(MIN_TEXT, round(size)), bold))
+
+
+@cache
+def _cached_font(role: str, size: int, bold: bool) -> QFont:
     font = QFont(font_family(role))
-    font.setPixelSize(max(MIN_TEXT, round(size)))
+    font.setPixelSize(size)
     font.setBold(bold)
     if role == "mono":
         font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, LETTER_SPACING)
@@ -62,9 +65,40 @@ def motion_duration(settings: Any, base_ms: int) -> int:
 
 
 @dataclass(frozen=True)
+class SurfaceGeometry:
+    card_depth: int
+    button_depth: int
+    panel_depth: int
+    dialog_depth: int
+    card_radius: int
+    panel_radius: int
+    input_radius: int
+    button_radius: int
+    choice_radius: int
+    pill_radius: int
+    progress_radius: float
+    border_width: int = 1
+    border_style: Qt.PenStyle = Qt.PenStyle.SolidLine
+
+
+NOIR = SurfaceGeometry(
+    card_depth=0, button_depth=0, panel_depth=0, dialog_depth=0,
+    card_radius=6, panel_radius=8, input_radius=4,
+    button_radius=4, choice_radius=4, pill_radius=4, progress_radius=1,
+)
+CUTE = SurfaceGeometry(
+    card_depth=4, button_depth=4, panel_depth=6, dialog_depth=8,
+    card_radius=6, panel_radius=8, input_radius=5,
+    button_radius=8, choice_radius=10, pill_radius=999, progress_radius=1.25,
+)
+
+
+@dataclass(frozen=True)
 class Theme:
     name: str
     is_dark: bool
+    surface_style: Literal["noir", "cute"]
+    geometry: SurfaceGeometry
     window: str
     background: str
     panel: str
@@ -79,6 +113,7 @@ class Theme:
     hidden: str
     card_hidden_edge: str
     hidden_border: str
+    hidden_pressed: str
     question: str
     criminal: str
     criminal_border: str
@@ -106,9 +141,11 @@ class Theme:
     primary_hover: str
     primary_text: str
     primary_hover_text: str
+    primary_pressed: str
     secondary_button: str
     button_edge: str
     secondary_hover: str
+    secondary_pressed: str
     secondary_button_text: str
     auto: str
     auto_hover: str
@@ -205,15 +242,17 @@ def _editorial_theme(
     accent_border: str, accent_edge: str, button: str, button_hover: str,
     button_edge: str, card_hidden_edge: str, panel_edge: str, disabled: str,
     innocent: tuple[str, str, str], criminal: tuple[str, str, str],
+    hidden_stroke: str, hidden_pressed: str, accent_pressed: str, button_pressed: str,
     warning: str, hint: str, comparison: tuple[str, str], avatars: tuple[str, ...],
 ) -> Theme:
     green_fill, green_stroke, green_text = innocent
     red_fill, red_stroke, red_text = criminal
     return Theme(
-        name=name, is_dark=dark, window=bg, background=bg, panel=panel, raised=raised,
+        name=name, is_dark=dark, surface_style="noir" if dark else "cute", geometry=NOIR if dark else CUTE,
+        window=bg, background=bg, panel=panel, raised=raised,
         panel_edge=panel_edge, border=border, divider=divider, scrim="#1E1A18",
         text=text, secondary=secondary, muted=faint, hidden=hidden,
-        card_hidden_edge=card_hidden_edge, hidden_border=border, question=faint,
+        card_hidden_edge=card_hidden_edge, hidden_border=hidden_stroke, hidden_pressed=hidden_pressed, question=faint,
         criminal=red_fill, criminal_border=red_stroke, criminal_badge=red_fill,
         criminal_badge_text=red_text, innocent=green_fill, innocent_border=green_stroke,
         innocent_badge=green_fill, innocent_badge_text=green_text, highlight=comparison[0],
@@ -221,8 +260,8 @@ def _editorial_theme(
         hint=hint, focus=focus, accepted=green_fill, not_provable=warning,
         contradicted=red_fill, solved=green_fill, inconsistent=red_fill, info=raised,
         primary=accent, accent_border=accent_border, accent_edge=accent_edge,
-        primary_hover=accent_hover, primary_text=on_accent, primary_hover_text=on_accent,
-        secondary_button=button, button_edge=button_edge, secondary_hover=button_hover,
+        primary_hover=accent_hover, primary_text=on_accent, primary_hover_text=on_accent, primary_pressed=accent_pressed,
+        secondary_button=button, button_edge=button_edge, secondary_hover=button_hover, secondary_pressed=button_pressed,
         secondary_button_text=text, auto=accent, auto_hover=accent_hover, auto_text=on_accent,
         disabled=disabled, progress_track=raised, progress_fill=focus,
         menu_title=text, menu_gradient=bg, avatars=avatars,
@@ -231,13 +270,14 @@ def _editorial_theme(
 
 DARK_THEME = _editorial_theme(
     name="Dark", dark=True, bg="#1E1A18", panel="#272220", raised="#2F2926",
-    hidden="#302A27", border="#8D8077", divider="#4B423D", text="#F1EAE2",
+    hidden="#302A27", border="#A19488", divider="#4B423D", text="#F1EAE2",
     secondary="#B3A99F", faint="#ACA39A", accent="#F4938B", on_accent="#2A1512",
     accent_hover="#FFAAA2", focus="#F4938B", accent_border="#9F645C", accent_edge="#B85A54",
-    button="#3A3330", button_hover="#3E3632", button_edge="#100C0A",
+    button="#3A3330", button_hover="#4A403B", button_edge="#100C0A",
     card_hidden_edge="#100C0A", panel_edge="#100C0A", disabled="#3F3733",
     innocent=("#1F3B2E", "#5CBF8E", "#D4EEE0"),
     criminal=("#3E1721", "#CB466E", "#F8D5DC"),
+    hidden_stroke="#C6B6A4", hidden_pressed="#241E1B", accent_pressed="#DD796F", button_pressed="#292320",
     warning="#3D311A", hint="#E3B04B", comparison=("#6DB4E0", "#B79CF0"),
     avatars=("#614132", "#57473B", "#4D4B39", "#3C5144", "#59423C"),
 )
@@ -251,6 +291,7 @@ LIGHT_THEME = _editorial_theme(
     card_hidden_edge="#D4C7B5", panel_edge="#CDBFAD", disabled="#EAE1D6",
     innocent=("#DDEFE4", "#3A8C63", "#1B4632"),
     criminal=("#F8DDE1", "#B83250", "#6B1427"),
+    hidden_stroke="#8B7D70", hidden_pressed="#F3E9DF", accent_pressed="#EE857B", button_pressed="#FFFDF9",
     warning="#F7E8C8", hint="#AA7116", comparison=("#2C70A0", "#7550C4"),
     avatars=("#E7D0BD", "#EDE0CB", "#E4DDBF", "#DFE6D3", "#EAD4CB"),
 )

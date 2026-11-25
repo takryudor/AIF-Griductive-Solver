@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QHideEvent, QKeyEvent, QPainter, QPaintEvent, 
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 from src.gui.core.models import CellView
 from src.gui.core.strings import UI
-from src.gui.theme.theme import DIALOG_DEPTH, FAST_MS, INPUT_RADIUS, THEME, ui_font
+from src.gui.theme.theme import FAST_MS, THEME, ui_font
 from .face_avatar import FaceAvatar
 from .motion import SurfaceFade
 from .raised_surface import RaisedButton, RaisedPanel
@@ -21,7 +21,7 @@ class CharacterPopover(RaisedPanel):
 
     def __init__(self, cell: CellView, faces: Any, settings: Any,
                  parent: QWidget | None = None) -> None:
-        super().__init__(parent, Qt.WindowType.Popup, depth=DIALOG_DEPTH)
+        super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.NoDropShadowWindowHint, level="dialog")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.cell, self.settings = cell, settings
         self._pending: str | None = None
@@ -32,7 +32,7 @@ class CharacterPopover(RaisedPanel):
         self.setMaximumWidth(370)
         self._fade = SurfaceFade(self, settings, FAST_MS)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 16, 24, 16 + DIALOG_DEPTH)
+        self.set_face_margins(24, 16, 24, 16)
         layout.setSpacing(8)
         self._build_identity(layout, faces)
         self._build_clue(layout)
@@ -59,16 +59,19 @@ class CharacterPopover(RaisedPanel):
         profession.setFont(ui_font("mono", 12))
         layout.addWidget(profession)
         badge = {"criminal": UI.criminal_badge, "innocent": UI.innocent_badge}.get(self.cell.status, f"? {UI.unknown}")
-        status = QLabel(badge, self)
-        status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status = QLabel(badge, self)
+        self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.apply_theme()
+        layout.addWidget(self.status)
+
+    def apply_theme(self) -> None:
         _, _, background, foreground = THEME.card(self.cell.status)
         if self.cell.status == "hidden":
             background, foreground = THEME.hidden, THEME.secondary
-        status.setStyleSheet(
+        self.status.setStyleSheet(
             f"background:{background};color:{foreground};padding:4px 12px;"
-            f"border-radius:{INPUT_RADIUS}px;font-weight:700;"
+            f"border-radius:{THEME.geometry.input_radius}px;font-weight:700;"
         )
-        layout.addWidget(status)
 
     def _build_clue(self, layout: QVBoxLayout) -> None:
         revealed = self.cell.status != "hidden"
@@ -139,7 +142,7 @@ class CharacterPopover(RaisedPanel):
             self.clue_selected.emit(self.cell.clue)
             self.close()
 
-    def show_anchored(self, anchor: QWidget) -> None:
+    def place(self, anchor: QWidget) -> None:
         window = anchor.window()
         bounds = QRect(window.mapToGlobal(QPoint(8, 8)), window.size()).adjusted(0, 0, -16, -16)
         self.setMaximumHeight(max(300, bounds.height()))
@@ -152,6 +155,10 @@ class CharacterPopover(RaisedPanel):
         top = max(bounds.top(), min(origin.y() - 20, bounds.bottom() - self.height()))
         self._arrow_y = max(28, min(self.height() - self.depth - 28, origin.y() + anchor.height() // 2 - top))
         self.move(left, top)
+        self.update()
+
+    def show_anchored(self, anchor: QWidget) -> None:
+        self.place(anchor)
         self.show()
         self.raise_()
         self._fade.show(.75)

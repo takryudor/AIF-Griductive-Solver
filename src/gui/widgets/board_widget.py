@@ -150,7 +150,7 @@ class BoardWidget(QWidget):
             return self._backdrop
         pixmap = QPixmap(round(w * dpr), round(h * dpr))
         pixmap.setDevicePixelRatio(dpr)
-        pixmap.fill(Qt.GlobalColor.transparent)
+        pixmap.fill(QColor(THEME.bg) if THEME.is_dark else Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         dot = QColor(THEME.border_subtle)

@@ -1,10 +1,11 @@
 """Small native-Qt layout helpers shared by navigation pages."""
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from ..core.strings import UI
 from ..theme.theme import SPACING, THEME, motion_duration, ui_font
 from ..widgets.line_icons import line_icon
+from ..widgets.page_backdrop import PageBackdrop
 from ..widgets.raised_surface import RaisedButton, RaisedPanel
 from ..widgets.retro_overlay import RetroOverlay
 
@@ -42,6 +43,8 @@ class MenuPage(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self._menu_settings = settings
+        self._full_vhs = full_vhs
+        self._backdrop = PageBackdrop()
         self.retro_overlay = RetroOverlay(self, full_vhs=full_vhs)
 
     def sync_retro(self) -> None:
@@ -62,10 +65,10 @@ class MenuPage(QWidget):
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
-        if self.retro_overlay.isVisible():
+        if self._full_vhs and self.retro_overlay.isVisible():
             self.retro_overlay.paint_backdrop(painter)
         else:
-            painter.fillRect(event.rect(), QColor(THEME.bg))
+            self._backdrop.paint(self, painter, event.rect(), texture=self._full_vhs or not self.retro_overlay.capture_suppressed)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

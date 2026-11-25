@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 
 from src.gui.core.models import PublicState
 from src.gui.core.strings import UI
-from src.gui.theme.theme import PANEL_DEPTH, SPACING, THEME, ui_font
+from src.gui.theme.theme import SPACING, THEME, ui_font
 from .line_icons import line_icon
 from .panel_header import PanelHeader
 from .raised_surface import RaisedButton, RaisedPanel
@@ -102,9 +102,9 @@ class SegmentedProgressBar(QWidget):
         filled = max(0, self._value - self._minimum)
         filled_brush = QColor(THEME.progress_fill)
         empty_brush = QColor(THEME.progress_track)
-        empty_pen = QPen(QColor(THEME.border_subtle), 1.0)
+        empty_pen = QPen(QColor(THEME.border), 1.0)
         for index, rect in enumerate(self.segment_rects()):
-            radius = min(2.5, rect.width() / 2.0, rect.height() / 2.0)
+            radius = min(THEME.geometry.progress_radius, rect.width() / 2.0, rect.height() / 2.0)
             if index < filled:
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(filled_brush)
@@ -147,7 +147,6 @@ class ToolbarWidget(RaisedPanel):
         key: str,
         title: str,
         *,
-        primary: bool = False,
         icon_only: bool = False,
         parent: QWidget | None = None,
     ) -> RaisedButton:
@@ -155,7 +154,7 @@ class ToolbarWidget(RaisedPanel):
         button.setAccessibleName(title)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setIconSize(QSize(16, 16))
-        button.setProperty("role", "primary" if primary else "secondary")
+        button.setProperty("role", "secondary")
         if icon_only:
             button.setProperty("compact", True)
         self.buttons[key] = button
@@ -163,7 +162,7 @@ class ToolbarWidget(RaisedPanel):
 
     def _build_header(self) -> None:
         row = QHBoxLayout(self)
-        row.setContentsMargins(SPACING[3], SPACING[1], SPACING[3], SPACING[1] + PANEL_DEPTH)
+        self.set_face_margins(SPACING[3], SPACING[1], SPACING[3], SPACING[1])
         row.setSpacing(SPACING[1])
         row.addWidget(self._button("menu", UI.menu))
         row.addSpacing(SPACING[1])
@@ -182,10 +181,11 @@ class ToolbarWidget(RaisedPanel):
 
     def _build_rail(self) -> None:
         self._rail_layout = QBoxLayout(QBoxLayout.Direction.TopToBottom, self.rail_panel)
-        self._rail_layout.setContentsMargins(SPACING[1], SPACING[2], SPACING[1], SPACING[2] + PANEL_DEPTH)
+        self.rail_panel.set_face_margins(SPACING[1], SPACING[2], SPACING[1], SPACING[2])
         self._rail_layout.setSpacing(SPACING[1])
 
-        hint = self._button("hint", UI.hint, primary=True, icon_only=True, parent=self.rail_panel)
+        hint = self._button("hint", UI.hint, icon_only=True, parent=self.rail_panel)
+        hint.setProperty("role", "hint")
         step = self._button("step", UI.step, icon_only=True, parent=self.rail_panel)
         self.auto_button = self._button("auto", UI.auto_solve, icon_only=True, parent=self.rail_panel)
         self.auto_button.setCheckable(True)
@@ -210,7 +210,7 @@ class ToolbarWidget(RaisedPanel):
 
     def _build_stats_panel(self) -> None:
         layout = QVBoxLayout(self.actions_panel)
-        layout.setContentsMargins(SPACING[2], SPACING[1], SPACING[2], SPACING[1] + PANEL_DEPTH)
+        self.actions_panel.set_face_margins(SPACING[2], SPACING[1], SPACING[2], SPACING[1])
         layout.setSpacing(SPACING[1])
 
         self.stats_header = PanelHeader("Investigation Stats", self.actions_panel)
@@ -331,7 +331,7 @@ class ToolbarWidget(RaisedPanel):
         for key, button in self.buttons.items():
             if key != "auto":
                 symbol = ("sun" if THEME.is_dark else "moon") if key == "theme" else key
-                button.setIcon(line_icon(symbol, accent_button=key == "hint"))
+                button.setIcon(line_icon(symbol))
                 button.setToolTip(shortcut_tips.get(key, button.accessibleName()) if tooltips else "")
         self.set_auto(self._running)
         self.puzzle_label.setToolTip(self.puzzle_label.full_text if tooltips else "")

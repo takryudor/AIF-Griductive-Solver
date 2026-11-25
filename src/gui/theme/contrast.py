@@ -22,8 +22,11 @@ def text_pairs(theme: Theme = THEME) -> tuple[tuple[str, str], ...]:
     pairs.extend((
         (p.on_accent, p.accent),
         (p.on_accent, p.primary_hover),
+        (p.on_accent, p.primary_pressed),
         (p.secondary_button_text, p.button),
         (p.secondary_button_text, p.secondary_hover),
+        (p.secondary_button_text, p.secondary_pressed),
+        (p.text_faint, p.hidden_pressed),
         (p.text_faint, p.disabled),
         (p.innocent_badge_text, p.innocent),
         (p.criminal_badge_text, p.criminal),
@@ -47,6 +50,9 @@ def indicator_pairs(theme: Theme = THEME) -> tuple[tuple[str, str], ...]:
         for fill in (*board_fills, *surfaces)
     )
     pairs.extend((
+        (p.hidden_border, p.card_hidden),
+        (p.hidden_border, p.hidden_pressed),
+        (p.hidden_border, p.bg),
         (p.innocent_border, p.innocent),
         (p.innocent_border, p.bg),
         (p.criminal_border, p.criminal),

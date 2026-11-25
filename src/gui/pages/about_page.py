@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QGridLayout, QVBoxLayout
 
 from .common import AppPage, editorial_rule, make_label, panel
 from ..core.strings import UI
-from ..theme.theme import PANEL_DEPTH, SPACING
+from ..theme.theme import SPACING
 
 
 class AboutPage(AppPage):
@@ -14,7 +14,7 @@ class AboutPage(AppPage):
         frame.setMinimumWidth(580)
         layout = QVBoxLayout(frame)
         margin = SPACING[5]
-        layout.setContentsMargins(margin, margin, margin, margin + PANEL_DEPTH)
+        frame.set_face_margins(margin, margin, margin, margin)
         layout.setSpacing(SPACING[2])
 
         layout.addWidget(make_label(UI.title, "sectionTitle"))

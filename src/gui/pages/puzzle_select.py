@@ -4,13 +4,13 @@ import secrets
 from PySide6.QtCore import QRectF, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
-    QComboBox, QFormLayout, QFrame, QHBoxLayout, QLineEdit, QSlider, QSpinBox, QStyle,
+    QComboBox, QFormLayout, QFrame, QHBoxLayout, QLineEdit, QSizePolicy, QSlider, QSpinBox, QStyle,
     QStyleOptionComboBox, QStylePainter, QVBoxLayout, QWidget,
 )
 from .common import AppPage, make_button, make_label, panel
 from ..core.settings_store import BOUNDS, SettingsStore
 from ..core.strings import UI
-from ..theme.theme import INPUT_RADIUS, SPACING, THEME
+from ..theme.theme import SPACING, THEME
 from ..widgets.line_icons import line_icon
 
 
@@ -51,7 +51,8 @@ class GridPreview(QWidget):
                 painter.setPen(QPen(QColor(THEME.focus if face_up else THEME.border), 1))
                 painter.setBrush(QColor(THEME.surface_raised if face_up else THEME.card_hidden))
                 rect = QRectF(x + col * unit + 2, y + row * unit + 2, unit - 4, unit - 4)
-                painter.drawRoundedRect(rect, INPUT_RADIUS, INPUT_RADIUS)
+                radius = THEME.geometry.input_radius
+                painter.drawRoundedRect(rect, radius, radius)
 
 
 class PuzzleSelect(AppPage):
@@ -74,7 +75,7 @@ class PuzzleSelect(AppPage):
         for size, difficulty in ((3, "easy"), (4, "medium"), (5, "hard")):
             frame = panel()
             layout = QVBoxLayout(frame)
-            layout.setContentsMargins(SPACING[3], SPACING[2], SPACING[3], SPACING[3])
+            frame.set_face_margins(SPACING[3], SPACING[2], SPACING[3], SPACING[3])
             layout.setSpacing(SPACING[1])
             title = f"{size}×{size} · {getattr(UI, difficulty)}"
             layout.addWidget(make_label(title, "sectionTitle"))
@@ -91,7 +92,8 @@ class PuzzleSelect(AppPage):
     def _custom(self) -> QFrame:
         frame = panel()
         row = QHBoxLayout(frame)
-        row.setContentsMargins(*(SPACING[3],) * 4)
+        frame.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        frame.set_face_margins(*(SPACING[3],) * 4)
         row.setSpacing(SPACING[4])
         form = QFormLayout()
         form.setSpacing(SPACING[1])

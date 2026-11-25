@@ -8,7 +8,7 @@ from PySide6.QtCore import QEvent, QObject, QPoint, Qt
 from PySide6.QtGui import QColor, QKeyEvent, QPaintEvent, QPainter
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QWidget
 
-from src.gui.theme.theme import DIALOG_DEPTH, NORMAL_MS, THEME
+from src.gui.theme.theme import NORMAL_MS, THEME
 from .motion import SurfaceFade
 from .raised_surface import RaisedPanel
 
@@ -49,19 +49,17 @@ class _DialogScrim(QWidget):
 
 
 class RaisedDialog(QDialog):
-    """Frameless translucent dialog hosting an 8 px raised surface and parent scrim."""
+    """Frameless translucent dialog with a themed surface and parent scrim."""
 
     def __init__(
         self,
         parent: QWidget | None = None,
         *,
         settings: Any = None,
-        depth: int = DIALOG_DEPTH,
         panel_name: str = "raisedDialogPanel",
     ) -> None:
         super().__init__(parent)
         self._settings = settings
-        self._depth = depth
         self._scrim: _DialogScrim | None = None
         self._translucent = os.environ.get("GRIDUCTIVE_NO_TRANSLUCENT") != "1"
         self.setModal(True)
@@ -79,15 +77,26 @@ class RaisedDialog(QDialog):
             self.setWindowFlags(Qt.WindowType.Dialog)
 
         outer = QVBoxLayout(self)
-        margin = depth if self._translucent else 0
-        outer.setContentsMargins(margin, margin, margin, margin)
         outer.setSpacing(0)
 
-        self.panel = RaisedPanel(self, depth=depth)
+        self.panel = RaisedPanel(self, level="dialog")
         self.panel.setObjectName(panel_name)
         outer.addWidget(self.panel)
+        self._sync_surface()
         self._fade = SurfaceFade(self, settings, NORMAL_MS)
         self.finished.connect(self._remove_scrim)
+
+    def _sync_surface(self) -> None:
+        margin = self.panel.depth if self._translucent else 0
+        self.layout().setContentsMargins(margin, margin, margin, margin)
+
+    def apply_theme(self) -> None:
+        before = self.layout().contentsMargins().bottom()
+        self._sync_surface()
+        if self.isVisible() and before != self.layout().contentsMargins().bottom():
+            self._center_on_parent()
+        if self._scrim is not None:
+            self._scrim.update()
 
     def _attach_scrim(self) -> None:
         self._remove_scrim()

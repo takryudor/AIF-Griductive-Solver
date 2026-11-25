@@ -7,8 +7,8 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 from .theme import (
-    BODY_TEXT, BUTTON_RADIUS, FONT_SCALES, HERO_TEXT, INPUT_RADIUS, MENU_PAGE_TITLE_TEXT,
-    META_TEXT, MIN_TEXT, PANEL_RADIUS, SECTION_TEXT, SPACING, THEME, TITLE_TEXT, Theme, font_family,
+    BODY_TEXT, FONT_SCALES, HERO_TEXT, MENU_PAGE_TITLE_TEXT,
+    META_TEXT, MIN_TEXT, SECTION_TEXT, SPACING, THEME, TITLE_TEXT, Theme, font_family,
 )
 
 
@@ -46,25 +46,24 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     QWidget {{ color: {p.text}; font-family: "{sans}"; font-size: {body}px; }}
     QMainWindow, QWidget#central, QStackedWidget {{ background: {p.bg}; }}
     QWidget#gamePage, QWidget#homePage {{ background: {p.bg}; }}
-    QFrame#panel, QFrame#toolbar, QFrame#boardPanel, QFrame#investigationNotes, QFrame#gameActions {{
-        background: {p.surface}; border: 1px solid {p.border}; border-radius: {PANEL_RADIUS}px;
+    QFrame#toolbar, QFrame#boardPanel {{
+        background: {p.surface}; border: 1px solid {p.border}; border-radius: {p.geometry.panel_radius}px;
     }}
-    QFrame#gameToolbar {{ background: {p.surface}; border-bottom: 1px solid {p.border}; }}
     QFrame#editorialRule {{ background: {p.border}; border: none; }}
     QFrame#panelDivider {{ background: {p.border_subtle}; border: none; }}
     QFrame#emptyStateCard {{
-        background: {p.surface_raised}; border: 1px dashed {p.border_subtle}; border-radius: {INPUT_RADIUS}px;
+        background: {p.surface_raised}; border: 1px dashed {p.border_subtle}; border-radius: {p.geometry.input_radius}px;
     }}
     QFrame#segmentedControl {{
-        background: {p.surface_raised}; border: 1px solid {p.border}; border-radius: {INPUT_RADIUS}px;
+        background: {p.surface_raised}; border: 1px solid {p.border}; border-radius: {p.geometry.choice_radius}px;
     }}
     QLabel#panelHeaderTitle {{ color: {p.text_faint}; font-family: "{mono}"; font-size: {MIN_TEXT}px; font-weight: 700; }}
     QLabel#statChip {{
-        background: {p.surface_raised}; color: {p.text_muted}; border: 1px solid {p.border_subtle};
-        border-radius: {INPUT_RADIUS}px; padding: 2px {sm}px; font-family: "{mono}"; font-size: {MIN_TEXT}px;
+        background: {p.surface_raised}; color: {p.text_muted}; border: 1px solid {p.border};
+        border-radius: {p.geometry.input_radius}px; padding: 2px {sm}px; font-family: "{mono}"; font-size: {MIN_TEXT}px;
     }}
-    QFrame#popover, QFrame#characterPopover, QFrame#pausePanel {{
-        background: {p.surface_raised}; border: 1px solid {p.border}; border-radius: {PANEL_RADIUS}px;
+    QFrame#popover {{
+        background: {p.surface_raised}; border: 1px solid {p.border}; border-radius: {p.geometry.panel_radius}px;
     }}
     QLabel {{ background: transparent; border: none; }}
     QLabel#pageTitle, QLabel#menuPageTitle, QLabel#heroTitle, QLabel#gameTitle, QLabel#sectionTitle, QLabel#dialogTitle {{
@@ -83,19 +82,19 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     }}
     QLabel#gameTimer {{ color: {p.text}; font-size: {body}px; font-weight: 700; }}
     QPushButton {{
-        background: {p.accent}; color: {p.on_accent}; border: 2px solid {p.accent_border};
-        border-radius: {BUTTON_RADIUS}px; padding: {xs}px {md}px; font-weight: 600;
+        background: {p.accent}; color: {p.on_accent}; border: {p.geometry.border_width}px solid {p.accent_border};
+        border-radius: {p.geometry.button_radius}px; padding: {xs}px {md}px; font-weight: 600;
     }}
     QPushButton:hover {{ background: {p.primary_hover}; }}
-    QPushButton:pressed {{ background: {p.accent}; border-color: {p.on_accent}; }}
-    QPushButton:focus {{ border-style: dashed; border-color: {p.on_accent}; }}
+    QPushButton:pressed {{ background: {p.primary_pressed}; border-color: {p.on_accent}; }}
+    QPushButton:focus {{ outline: none; border-color: {p.focus}; }}
     QPushButton[role="auto"]:checked {{ background: {p.accent}; color: {p.on_accent}; border-color: {p.accent_border}; }}
     QPushButton[role="secondary"], QPushButton[role="auto"]:!checked {{
         background: {p.secondary_button}; color: {p.text}; border: 1px solid {p.border};
     }}
-    QPushButton[role="secondary"]:hover, QPushButton[role="auto"]:!checked:hover {{ background: {p.secondary_hover}; border-color: {p.focus}; }}
-    QPushButton[role="secondary"]:pressed {{ background: {p.bg}; border-color: {p.focus}; }}
-    QPushButton[role="secondary"]:focus {{ border: 1px dashed {p.focus}; }}
+    QPushButton[role="secondary"]:hover, QPushButton[role="auto"]:!checked:hover {{ background: {p.secondary_hover}; border-color: {p.text_faint}; }}
+    QPushButton[role="secondary"]:pressed {{ background: {p.secondary_pressed}; border-color: {p.border}; }}
+    QPushButton[role="secondary"]:focus {{ border: 1px solid {p.focus}; }}
     QPushButton[role="criminal"] {{
         background: {p.criminal}; border: 1px solid {p.criminal_border}; color: {p.criminal_badge_text};
     }}
@@ -106,10 +105,10 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
         border-color: {p.focus};
     }}
     QPushButton[role="criminal"]:focus, QPushButton[role="innocent"]:focus {{
-        border-style: dashed; border-color: {p.focus};
+        border-color: {p.focus};
     }}
     QPushButton[compact="true"] {{
-        padding: {xs}px {sm}px; font-size: {meta}px; border-radius: {INPUT_RADIUS}px;
+        padding: {xs}px {sm}px; font-size: {meta}px; border-radius: {p.geometry.input_radius}px;
     }}
     QPushButton:disabled {{
         background: {p.disabled}; border-color: {p.border}; color: {p.text_faint};
@@ -125,10 +124,11 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     }}
     QLineEdit, QSpinBox, QComboBox {{
         background: {p.surface_raised}; color: {p.text}; border: 1px solid {p.border};
-        border-radius: {INPUT_RADIUS}px; padding: {xs}px {sm}px; min-height: 20px;
+        border-radius: {p.geometry.input_radius}px; padding: {xs}px {sm}px; min-height: 20px;
         selection-background-color: {p.accent}; selection-color: {p.on_accent};
     }}
     QSpinBox, QComboBox {{ padding-left: 26px; padding-right: 26px; }}
+    QComboBox {{ border-radius: {p.geometry.choice_radius}px; }}
     QSpinBox::up-button, QSpinBox::down-button, QComboBox::drop-down {{
         subcontrol-origin: border; width: 24px; border: none; background: transparent;
     }}
@@ -139,7 +139,11 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     QSpinBox::down-arrow, QComboBox::down-arrow {{
         image: url("{icons}/chevron-down.svg"); width: 12px; height: 8px;
     }}
-    QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border-color: {p.focus}; }}
+    QLineEdit, QSpinBox, QComboBox {{ outline: none; }}
+    QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{
+        border: 2px solid {p.focus}; padding: {xs - 1}px {sm - 1}px;
+    }}
+    QSpinBox:focus, QComboBox:focus {{ padding-left: 25px; padding-right: 25px; }}
     QComboBox QAbstractItemView, QMenu {{
         background: {p.surface_raised}; color: {p.text}; border: 1px solid {p.border};
         selection-background-color: {p.accent}; selection-color: {p.on_accent};
@@ -152,11 +156,12 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
         min-height: 6px; max-height: 6px;
     }}
     QProgressBar::chunk {{ background: {p.progress_fill}; border-radius: 1px; }}
+    QSlider {{ outline: none; border: 1px solid transparent; border-radius: {p.geometry.choice_radius}px; }}
+    QSlider:focus {{ border-color: {p.focus}; }}
     QSlider::groove:horizontal {{ height: 4px; background: {p.border}; border-radius: 2px; }}
     QSlider::handle:horizontal {{
-        width: 14px; margin: -5px 0; background: {p.accent}; border: 1px solid {p.accent_border}; border-radius: 1px;
+        width: 14px; margin: -5px 0; background: {p.accent}; border: 1px solid {p.accent_border}; border-radius: {p.geometry.progress_radius}px;
     }}
-    QSlider:focus::handle:horizontal {{ border: 2px dashed {p.on_accent}; }}
     QListWidget {{
         background: {p.surface}; color: {p.text}; border: none; outline: none;
     }}
@@ -167,7 +172,7 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     }}
     QPlainTextEdit, QTextBrowser {{
         background: {p.surface}; color: {p.text}; border: 1px solid {p.border};
-        border-radius: {INPUT_RADIUS}px; padding: {sm}px;
+        border-radius: {p.geometry.input_radius}px; padding: {sm}px;
     }}
     QTextBrowser#readingPane {{ background: transparent; border: none; padding: 0; }}
     QPlainTextEdit#traceText {{
@@ -181,15 +186,7 @@ def build_stylesheet(theme: Theme = THEME, font_scale: str = "normal") -> str:
     QToolTip {{ background: {p.surface_raised}; color: {p.text}; border: 1px solid {p.border}; padding: {xs}px; }}
     QMessageBox, QDialog {{ background: {p.surface_raised}; color: {p.text}; }}
     QDialog#resultDialog, QDialog#confirmDialog, QDialog#pauseSettingsDialog {{ background: transparent; }}
-    QFrame#resultPanel {{
-        background: {p.surface_raised}; border: 1px solid {p.border}; border-radius: {PANEL_RADIUS}px;
-    }}
-    QFrame#panel[raisedSurface="true"], QFrame#investigationNotes[raisedSurface="true"],
-    QFrame#gameActions[raisedSurface="true"], QFrame#gameToolbar[raisedSurface="true"],
-    QFrame#toolRail[raisedSurface="true"],
-    QFrame#resultPanel[raisedSurface="true"], QFrame#confirmPanel[raisedSurface="true"],
-    QFrame#pausePanel[raisedSurface="true"], QFrame#characterPopover[raisedSurface="true"],
-    QFrame#pauseSettingsPanel[raisedSurface="true"], QFrame#raisedDialogPanel[raisedSurface="true"] {{
+    QFrame[raisedSurface="true"] {{
         background: transparent; border: none;
     }}
     QCheckBox {{ spacing: {sm}px; color: {p.text}; }}

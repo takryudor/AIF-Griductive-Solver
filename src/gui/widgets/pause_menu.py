@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel,
                                QSpinBox, QVBoxLayout, QWidget)
 from src.gui.core.settings_store import BOUNDS
 from src.gui.core.strings import UI
-from src.gui.theme.theme import DIALOG_DEPTH, NORMAL_MS, THEME
+from src.gui.theme.theme import NORMAL_MS, THEME
 from .motion import SurfaceFade
 from .raised_surface import RaisedButton, RaisedPanel
 
@@ -26,12 +26,12 @@ class PauseMenu(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(32, 24, 32, 24)
         outer.addStretch()
-        self.panel = RaisedPanel(self, depth=DIALOG_DEPTH)
+        self.panel = RaisedPanel(self, level="dialog")
         self.panel.setObjectName("pausePanel")
         self.panel.setMaximumWidth(500)
         self._fade = SurfaceFade(self.panel, settings, NORMAL_MS)
         layout = QVBoxLayout(self.panel)
-        layout.setContentsMargins(24, 24, 24, 24 + DIALOG_DEPTH)
+        self.panel.set_face_margins(24, 24, 24, 24)
         layout.setSpacing(12)
         title = QLabel(UI.pause_title, self.panel)
         title.setObjectName("dialogTitle")

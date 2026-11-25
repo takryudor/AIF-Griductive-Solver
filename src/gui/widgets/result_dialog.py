@@ -4,7 +4,6 @@ from typing import Any
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QWidget
 from src.gui.core.strings import UI
-from src.gui.theme.theme import DIALOG_DEPTH
 from .raised_dialog import RaisedDialog
 from .raised_surface import RaisedButton
 
@@ -14,12 +13,12 @@ class ResultDialog(RaisedDialog):
     action = Signal(str)
 
     def __init__(self, stats: dict[str, Any], parent: QWidget | None = None, *, settings: Any = None) -> None:
-        super().__init__(parent, settings=settings, depth=DIALOG_DEPTH, panel_name="resultPanel")
+        super().__init__(parent, settings=settings, panel_name="resultPanel")
         self.setObjectName("resultDialog")
         self.setWindowTitle(UI.complete)
         self.setMinimumWidth(466)
         layout = QVBoxLayout(self.panel)
-        layout.setContentsMargins(24, 24, 24, 24 + DIALOG_DEPTH)
+        self.panel.set_face_margins(24, 24, 24, 24)
         layout.setSpacing(16)
         title = QLabel(UI.complete, self.panel)
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)

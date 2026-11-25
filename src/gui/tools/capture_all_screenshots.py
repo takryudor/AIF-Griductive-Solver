@@ -5,14 +5,18 @@ import logging
 from pathlib import Path
 import tempfile
 import time
-from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPointF, Qt
+from PySide6.QtGui import QEnterEvent, QImage
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QGridLayout, QLabel, QWidget
 
 from ..core.settings_store import SettingsStore
 from ..main_window import MainWindow
 from ..services.screenshots import save_screenshot
+from ..theme.stylesheet import build_palette, build_stylesheet
 from ..theme.theme import THEME
+from ..widgets.confirm_dialog import ConfirmDialog
+from ..widgets.raised_surface import RaisedButton
 from .smoke_gui import write_inconsistent_puzzle
 
 PUZZLES = Path(__file__).resolve().parents[3] / "data" / "puzzles"
@@ -32,6 +36,55 @@ def capture(widget, name: str, output: Path, *, settle: bool = True) -> Path:
     return save_screenshot(widget, output / f"{name}.png")
 
 
+def capture_button_states(theme: str, output: Path) -> None:
+    scene = QWidget()
+    scene.setObjectName("central")
+    scene.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+    scene.setPalette(build_palette(THEME.current))
+    scene.setStyleSheet(build_stylesheet(THEME.current))
+    layout = QGridLayout(scene)
+    for column, state in enumerate(("Rest", "Hover", "Pressed", "Disabled"), start=1):
+        layout.addWidget(QLabel(state), 0, column)
+    buttons = []
+    for row, role in enumerate(("primary", "secondary"), start=1):
+        layout.addWidget(QLabel(role.title()), row, 0)
+        for column in range(1, 5):
+            button = RaisedButton("Continue", scene, settings={"reduced_motion": True})
+            button.setProperty("role", role)
+            button.setMinimumWidth(104)
+            layout.addWidget(button, row, column)
+            buttons.append(button)
+    scene.show()
+    QApplication.processEvents()
+    for group in (buttons[:4], buttons[4:]):
+        for button in group:
+            QApplication.sendEvent(button, QEvent(QEvent.Type.Leave))
+        group[0].clearFocus()
+        hover = group[1]
+        center = hover.rect().center()
+        QApplication.sendEvent(hover, QEnterEvent(QPointF(center), QPointF(hover.mapTo(scene, center)),
+                                                QPointF(hover.mapToGlobal(center))))
+        group[2].setDown(True)
+        group[2]._sync_offset(animate=False)
+        group[3].setEnabled(False)
+    capture(scene, f"button-states-{theme}", output, settle=False)
+    scene.close()
+    scene.deleteLater()
+
+
+def save_grayscale(source: Path) -> None:
+    image = QImage(str(source)).convertToFormat(QImage.Format.Format_Grayscale8)
+    target = source.with_stem(source.stem + "-grayscale")
+    if not image.save(str(target)):
+        raise OSError(f"Could not write screenshot: {target}")
+
+
+def capture_board(window: MainWindow, size: int, theme: str, output: Path) -> None:
+    path = capture(window, f"game-{size}x{size}-{theme}", output)
+    if theme == "dark":
+        save_grayscale(path)
+
+
 def run_theme_screenshots(window: MainWindow, theme: str, output: Path, fixtures: Path,
                           *, include_retro: bool = False) -> None:
     logging.info("--- Capturing screenshots for %s theme ---", theme.upper())
@@ -43,8 +96,19 @@ def run_theme_screenshots(window: MainWindow, theme: str, output: Path, fixtures
         window.show_page(page)
         capture(window, f"{name}-{theme}", output)
 
+    capture_button_states(theme, output)
+    window.activateWindow()
+    QApplication.processEvents()
+    window.show_page("select")
+    for name, control in (("slider", window.select.size_slider), ("spinbox", window.select.size_spin),
+                          ("combobox", window.select.difficulty)):
+        control.setFocus(Qt.FocusReason.TabFocusReason)
+        assert control.hasFocus()
+        capture(window, f"focus-{name}-{theme}", output)
     window.show_page("home")
+    window.home.set_continue(True)
     capture_minimum_window(window, f"home-minimum-{theme}", output)
+    window.home.set_continue(False)
     original = window.size()
     for width, height in ((1920, 1080), (2560, 1440)):
         window.resize(width, height)
@@ -69,7 +133,12 @@ def run_theme_screenshots(window: MainWindow, theme: str, output: Path, fixtures
         assert window.game.banner.outcome == outcome
         capture(window, f"{outcome.lower().replace('_', '-')}-{theme}", output)
 
-    capture(window, f"game-3x3-{theme}", output)
+    capture_board(window, 3, theme, output)
+    dialog = ConfirmDialog(parent=window, settings=window.preferences)
+    window._open_modal(dialog)
+    assert dialog.isVisible()
+    capture(window, f"confirm-{theme}", output)
+    dialog.reject()
     clue = window.controller.state.revealed_clues[0]
     window.game.clear_highlight()
     window.game.clues.activate_clue(clue.id)
@@ -129,7 +198,7 @@ def run_theme_screenshots(window: MainWindow, theme: str, output: Path, fixtures
         window.load_puzzle(PUZZLES / f"{size}x{size}" / f"puzzle_{size}x{size}_01.json")
         wait_for(lambda: not window.controller.busy)
         assert window.controller.state.size == size
-        capture(window, f"game-{size}x{size}-{theme}", output)
+        capture_board(window, size, theme, output)
         capture_minimum_window(window, f"game-{size}x{size}-minimum-{theme}", output)
         clue = window.controller.state.revealed_clues[0]
         window.game.clear_highlight()
@@ -193,40 +262,81 @@ def capture_minimum_window(window: MainWindow, name: str, output: Path) -> None:
 
 
 def run_theme_toggle_verification(window: MainWindow, output: Path) -> None:
-    logging.info("--- Capturing Mid-Game Theme Toggle (Before & After) ---")
+    logging.info("--- Verifying live theme switches ---")
+
+    def cycle() -> None:
+        for pref in ("dark", "light", "system", "dark", "light"):
+            window.settings.set("theme", pref)
+            QApplication.processEvents()
+            assert THEME.current is window._resolve_theme()
+            assert window.home.menu_frame.isVisibleTo(window.home) == (not THEME.is_dark)
+
+    window.show_page("home")
+    window.activateWindow()
+    QApplication.processEvents()
+    focused = window.home.buttons["about"]
+    focused.setFocus(Qt.FocusReason.TabFocusReason)
+    assert focused.hasFocus()
+    cycle()
+    assert focused.hasFocus()
+
     window.settings.set("theme", "dark")
-    QTest.qWait(50)
     window._start_new(3, "42", "easy")
     wait_for(lambda: window.controller.state is not None and not window.controller.busy)
     window.controller.step()
     wait_for(lambda: not window.controller.busy)
-    # Focus / select card A2
-    if "A2" in window.game.board.cards:
-        window.game.board.cards["A2"].setFocus()
-    QTest.qWait(50)
-
-    # Capture BEFORE (Dark)
-    capture(window, "theme-toggle-before-dark", output)
-
-    # Record state details before toggle
     state_before = window.controller.state
-    time_before = window.controller.stats.elapsed
-
-    # Toggle theme to Light
-    window.toggle_theme()
-    QTest.qWait(60)
-    assert not THEME.current.is_dark, "Expected theme to toggle to Light"
-
-    # Capture AFTER (Light)
+    capture(window, "theme-toggle-before-dark", output)
+    cycle()
+    assert window.controller.state is state_before
     capture(window, "theme-toggle-after-light", output)
 
-    # Verify state and timer are preserved
-    state_after = window.controller.state
-    assert state_before.size == state_after.size
-    assert len(state_before.cells) == len(state_after.cells)
-    assert [c.status for c in state_before.cells] == [c.status for c in state_after.cells]
-    assert window.controller.stats.elapsed >= time_before
-    logging.info("Mid-game theme toggle verified: game state, timer, and board preserved intact.")
+    hidden = next(cell for cell in state_before.cells if cell.status == "hidden")
+    window.game.show_popover(hidden.coord)
+    popover = window.game.popover
+    cycle()
+    assert window.game.popover is popover and popover.isVisible()
+    popover.close()
+
+    dialog = ConfirmDialog(parent=window, settings=window.preferences)
+    window._open_modal(dialog)
+    for pref in ("dark", "light", "system", "dark", "light"):
+        window.settings.set("theme", pref)
+        QApplication.processEvents()
+        depth = THEME.geometry.dialog_depth
+        assert dialog.isVisible() and dialog.panel.depth == depth
+        assert dialog.panel.layout().contentsMargins().bottom() == 22 + depth
+        capture(window, f"theme-toggle-dialog-{pref}", output, settle=False)
+    dialog.reject()
+
+    window._toggle_pause()
+    window._pause_settings()
+    settings_dialog = window._settings_dialog
+    for pref in ("dark", "light"):
+        window.settings.set("theme", pref)
+        QApplication.processEvents()
+        assert settings_dialog.isVisible()
+        assert settings_dialog.panel.depth == THEME.geometry.dialog_depth
+        capture(window, f"pause-settings-{pref}", output, settle=False)
+    settings_dialog.reject()
+    window._resume()
+
+    # Change theme before the first tick, then again mid-reveal while Auto Solve is active.
+    window.settings.set("reduced_motion", False)
+    window.settings.set("auto_delay", 650)
+    window.settings.set("theme", "dark")
+    window.controller.toggle_auto()
+    assert window.controller.auto_timer.isActive()
+    cycle()
+    assert window.controller.auto_timer.isActive()
+    wait_for(lambda: any("_flip" in card._animations for card in window.game.board.cards.values()))
+    window.settings.set("theme", "dark")
+    cycle()
+    assert window.controller.auto_timer.isActive()
+    assert all(card._surface.radius == THEME.geometry.card_radius for card in window.game.board.cards.values())
+    capture(window, "theme-toggle-auto-light", output, settle=False)
+    window.controller.toggle_auto()
+    logging.info("Live theme switches verified on Home, Game, popover, modal and active Auto Solve.")
 
 
 def main() -> int:

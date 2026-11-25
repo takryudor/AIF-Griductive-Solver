@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QPaintEvent, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from src.gui.theme.theme import (
-    CARD_RADIUS, INPUT_RADIUS, META_TEXT, MIN_TEXT, PANEL_DEPTH, PANEL_RADIUS,
+    META_TEXT, MIN_TEXT,
     THEME, ui_font,
 )
 from .raised_surface import RaisedSurface
@@ -22,10 +22,10 @@ class HomeHero(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setMinimumSize(280, 290)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        self._board_panel = RaisedSurface(PANEL_RADIUS)
-        self._clue_panel = RaisedSurface(PANEL_RADIUS)
-        self._banner_panel = RaisedSurface(INPUT_RADIUS)
-        self._tile = RaisedSurface(6)
+        self._board_panel = RaisedSurface()
+        self._clue_panel = RaisedSurface()
+        self._banner_panel = RaisedSurface("input")
+        self._tile = RaisedSurface("card", radius_offset=-3)
 
     def sizeHint(self) -> QSize:
         return QSize(340, 320)
@@ -43,7 +43,7 @@ class HomeHero(QWidget):
         board_h = min(192.0, h * 0.62)
         board_rect = QRectF(8.0, 10.0, board_w, board_h)
         self._board_panel.paint(
-            painter, board_rect, depth=PANEL_DEPTH,
+            painter, board_rect, depth=THEME.geometry.panel_depth,
             fill=THEME.surface, edge=THEME.panel_edge, border=THEME.border,
         )
         self._paint_mini_board(painter, board_rect)
@@ -53,7 +53,7 @@ class HomeHero(QWidget):
         clue_h = 92.0
         clue_rect = QRectF(max(44.0, w - clue_w - 10.0), board_rect.top() + board_h * 0.48, clue_w, clue_h)
         self._clue_panel.paint(
-            painter, clue_rect, depth=PANEL_DEPTH,
+            painter, clue_rect, depth=THEME.geometry.panel_depth,
             fill=THEME.surface_raised, edge=THEME.panel_edge, border=THEME.border,
         )
         self._paint_sample_clue(painter, clue_rect)
@@ -61,10 +61,10 @@ class HomeHero(QWidget):
         # Layer 3 (front-bottom-left offset): sample proved banner
         banner_w = min(216.0, w * 0.68)
         banner_h = 62.0
-        banner_y = min(h - banner_h - PANEL_DEPTH - 4.0, clue_rect.bottom() + 14.0)
+        banner_y = min(h - banner_h - THEME.geometry.panel_depth - 4.0, clue_rect.bottom() + 14.0)
         banner_rect = QRectF(24.0, max(board_rect.bottom() + 10.0, banner_y), banner_w, banner_h)
         self._banner_panel.paint(
-            painter, banner_rect, depth=4,
+            painter, banner_rect, depth=THEME.geometry.card_depth,
             fill=THEME.innocent, edge=THEME.panel_edge, border=THEME.innocent_border,
         )
         self._paint_sample_banner(painter, banner_rect)
@@ -99,9 +99,10 @@ class HomeHero(QWidget):
                     )
                     self._draw_glyph(painter, tile.center(), "criminal", THEME.criminal_badge_text)
                 else:
-                    raised_tile = tile.adjusted(0, 0, 0, -2)
+                    depth = THEME.geometry.card_depth / 2
+                    raised_tile = tile.adjusted(0, 0, 0, -depth)
                     self._tile.paint(
-                        painter, raised_tile, depth=2,
+                        painter, raised_tile, depth=depth,
                         fill=THEME.card_hidden, edge=THEME.card_hidden_edge, border=THEME.border,
                     )
 

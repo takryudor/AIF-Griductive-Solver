@@ -1,6 +1,7 @@
 """The home screen's cached VHS backdrop, grain and timecode."""
 from contextlib import contextmanager
 from datetime import datetime
+from functools import cache
 from random import Random
 
 from PySide6.QtCore import QElapsedTimer, QPointF, QRect, QTimer, Qt, Signal
@@ -14,6 +15,7 @@ TRACKING_INTERVAL_MS = (8000, 15000)
 TRACKING_DURATION_MS = 150
 
 
+@cache
 def _make_texture_tiles() -> tuple[QPixmap, ...]:
     scanline = QPixmap(128, 4)
     scanline.fill(Qt.GlobalColor.transparent)
@@ -58,6 +60,7 @@ class RetroOverlay(QWidget):
         self._vignette = QPixmap()
         self._grain = ()
         self._frame = self._elapsed_ms = 0
+        self.capture_suppressed = False
         self._clock = QElapsedTimer()
         self._second = -1
         self._counter = self._timestamp = ""
@@ -73,10 +76,7 @@ class RetroOverlay(QWidget):
 
     def set_state(self, *, page_visible: bool, enabled: bool) -> None:
         if not self._full_vhs:
-            visible = page_visible and enabled
-            if visible:
-                self._rebuild_vignette()
-            self.setVisible(visible)
+            self.setVisible(page_visible and enabled)
             return
 
         if page_visible and not self._clock.isValid():
@@ -115,6 +115,7 @@ class RetroOverlay(QWidget):
     def clean_capture(self):
         visible = self.isVisible()
         if visible:
+            self.capture_suppressed = True
             self.hide()
             if self._tracking:
                 self.tracking_changed.emit(False)
@@ -122,6 +123,7 @@ class RetroOverlay(QWidget):
             yield
         finally:
             if visible:
+                self.capture_suppressed = False
                 self.show()
                 if self._tracking:
                     self.tracking_changed.emit(True)
@@ -172,10 +174,6 @@ class RetroOverlay(QWidget):
         gradient.setColorAt(1.0, edge)
         painter.fillRect(0, 0, 1, 1, gradient)
         painter.resetTransform()
-        if not self._full_vhs:
-            if not self._grain:
-                self._grain = _make_texture_tiles()
-            painter.drawTiledPixmap(self.rect(), self._grain[0])
         painter.end()
 
     def paint_backdrop(self, painter: QPainter) -> None:
@@ -183,7 +181,7 @@ class RetroOverlay(QWidget):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        if not self.isHidden():
+        if self._full_vhs and not self.isHidden():
             self._rebuild_vignette()
 
     def paintEvent(self, event) -> None:

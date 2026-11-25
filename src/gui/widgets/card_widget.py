@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QWidget, QSizePolicy
 from src.gui.core.models import CellView
 from src.gui.core.strings import UI
 from src.gui.theme.theme import (
-    BODY_TEXT, CARD_DEPTH, CARD_RADIUS, ENTER_EASING, FLIP_EASING, FLIP_MS, META_TEXT, MIN_TEXT,
+    BODY_TEXT, ENTER_EASING, FLIP_EASING, FLIP_MS, META_TEXT, MIN_TEXT,
     NORMAL_MS, PRESS_MS, SECTION_TEXT, SPACING, THEME, motion_duration, ui_font,
 )
 from .raised_surface import RaisedSurface
@@ -58,6 +58,21 @@ def _status_icon(status: str) -> QPainterPath:
     return path
 
 
+@lru_cache(maxsize=128)
+def _dossier_corners(width: float, height: float) -> QPainterPath:
+    """Corner marks remain visible in grayscale and turn with the face."""
+    inset = 2.5
+    tick = min(6.0, (width - 2 * inset) / 4, (height - 2 * inset) / 4)
+    path = QPainterPath()
+    if tick > 0:
+        for x, dx in ((inset, tick), (width - inset, -tick)):
+            for y, dy in ((inset, tick), (height - inset, -tick)):
+                path.moveTo(x + dx, y)
+                path.lineTo(x, y)
+                path.lineTo(x, y + dy)
+    return path
+
+
 class CardWidget(QWidget):
     """Render only public cell data, including privacy-safe tooltips."""
 
@@ -74,11 +89,11 @@ class CardWidget(QWidget):
         self._flip = 1.0
         self._pulse = self._shake = self._press = 0.0
         self._animations: dict[str, QVariantAnimation] = {}
-        self._surface = RaisedSurface(radius=CARD_RADIUS)
-        self._highlight_outline = RaisedSurface(radius=CARD_RADIUS)
-        self._focus_outline = RaisedSurface(radius=CARD_RADIUS + 3)
-        self._comparison_outline = RaisedSurface(radius=max(0, CARD_RADIUS - SPACING[0]))
-        self._hint_outline = RaisedSurface(radius=CARD_RADIUS - 2)
+        self._surface = RaisedSurface("card")
+        self._highlight_outline = RaisedSurface("card")
+        self._focus_outline = RaisedSurface("card", radius_offset=3)
+        self._comparison_outline = RaisedSurface("card", radius_offset=-SPACING[0])
+        self._hint_outline = RaisedSurface("card", radius_offset=-2)
         self._motion_duration = motion_duration(settings, FLIP_MS)
         self._theme = THEME.current
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -199,7 +214,10 @@ class CardWidget(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:
         flip_width = abs(1.0 - 2.0 * self._flip)
         cell = self._visible_cell
-        raised = cell.status == "hidden" and self.isEnabled()
+        card_depth = THEME.geometry.card_depth
+        hidden = cell.status == "hidden"
+        raised = hidden and self.isEnabled() and card_depth > 0
+        dossier = hidden and THEME.surface_style == "noir"
         short = self.height() < 92
         top = (4 if raised else 3) if short else 6
         bottom = 8 if raised else (3 if short else 6)
@@ -220,16 +238,29 @@ class CardWidget(QWidget):
         depth = 0.0
         if raised:
             lift = -1 if self._hovered else 0
-            offset = lift + (CARD_DEPTH - 1 - lift) * self._press
+            offset = lift + (card_depth - 1 - lift) * self._press
             # The base settles as the hidden side turns edge-on, before swapping faces.
             taper = flip_width ** 2 * (3 - 2 * flip_width)
             rect.translate(0, offset * taper)
-            depth = (CARD_DEPTH - offset) * taper
+            depth = (card_depth - offset) * taper
         background, border, _, foreground = THEME.card(cell.status)
+        if dossier and self.isEnabled():
+            if self._press:
+                background = THEME.hidden_pressed
+            if self._hovered:
+                border = THEME.focus
         self._surface.paint(painter, rect, depth=depth, fill=background,
                             edge=THEME.card_hidden_edge, border=border)
+        if dossier:
+            self._paint_dossier_corners(painter, rect)
         self._paint_content(painter, rect, cell, foreground)
         self._paint_markers(painter, rect, pulse, depth)
+
+    def _paint_dossier_corners(self, painter: QPainter, rect: QRectF) -> None:
+        painter.save()
+        painter.translate(rect.topLeft())
+        painter.strokePath(_dossier_corners(rect.width(), rect.height()), QPen(QColor(THEME.hidden_border), 1))
+        painter.restore()
 
     def _font(self, role: str, size: int, bold: bool = False) -> QFont:
         scale = {"small": .9, "large": 1.12}.get(self.settings.get("font_scale", "normal"), 1.0)
@@ -382,7 +413,7 @@ class CardWidget(QWidget):
         if self.owner_marked:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(THEME.owner))
-            painter.drawEllipse(QRectF(rect.right() - 2.5, rect.bottom() - CARD_RADIUS - 5, 5, 5))
+            painter.drawEllipse(QRectF(rect.right() - 2.5, rect.bottom() - THEME.geometry.card_radius - 5, 5, 5))
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
