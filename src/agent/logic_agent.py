@@ -39,7 +39,7 @@ class LogicAgent:
                 region = [params["target"]]
             elif kind in ("SAME", "DIFFERENT"):
                 region = params["targets"]
-            elif kind == "COMPARE_COUNT":
+            elif kind in ("COMPARE_COUNT", "COMPOUND"):
                 region = []
             else:
                 region = resolve_region(state["size"], params, allow_empty=True)

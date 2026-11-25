@@ -8,25 +8,44 @@ from __future__ import annotations
 
 from typing import Any
 
-from .coords import resolve_region
+from .coords import resolve_region, validate_compound_params
 
 
-def _infer_board_size(norm_assign: dict[str, bool], *region_params: Any) -> int:
+def _infer_board_size(norm_assign: dict[str, bool], *param_dicts: Any) -> int:
     """Suy diễn kích thước bàn cờ N từ các tọa độ trong phép gán và các tham số vùng."""
     coords: list[str] = list(norm_assign.keys())
-    for p in region_params:
-        if isinstance(p, dict):
-            val = p.get("region_value")
-            if isinstance(val, str) and len(val) >= 2 and val[0].isalpha() and val[1:].isdigit():
-                coords.append(val)
-            elif isinstance(val, list):
-                for item in val:
-                    if isinstance(item, str) and len(item) >= 2 and item[0].isalpha() and item[1:].isdigit():
-                        coords.append(item)
-            elif isinstance(val, int) and p.get("region_type") == "ROW":
-                coords.append(f"A{val}")
-            elif isinstance(val, str) and len(val) == 1 and p.get("region_type") == "COL" and val.isalpha():
-                coords.append(f"{val}1")
+    stack: list[Any] = list(param_dicts)
+    while stack:
+        p = stack.pop()
+        if not isinstance(p, dict):
+            continue
+        target = p.get("target")
+        if isinstance(target, str) and len(target) >= 2 and target[0].isalpha() and target[1:].isdigit():
+            coords.append(target)
+        targets = p.get("targets")
+        if isinstance(targets, (list, tuple)):
+            for item in targets:
+                if isinstance(item, str) and len(item) >= 2 and item[0].isalpha() and item[1:].isdigit():
+                    coords.append(item)
+        val = p.get("region_value")
+        if isinstance(val, str) and len(val) >= 2 and val[0].isalpha() and val[1:].isdigit():
+            coords.append(val)
+        elif isinstance(val, list):
+            for item in val:
+                if isinstance(item, str) and len(item) >= 2 and item[0].isalpha() and item[1:].isdigit():
+                    coords.append(item)
+        elif isinstance(val, int) and p.get("region_type") == "ROW":
+            coords.append(f"A{val}")
+        elif isinstance(val, str) and len(val) == 1 and p.get("region_type") == "COL" and val.isalpha():
+            coords.append(f"{val}1")
+        for key in ("region_1", "region_2"):
+            if isinstance(p.get(key), dict):
+                stack.append(p[key])
+        sub_clues = p.get("clues")
+        if isinstance(sub_clues, list):
+            for sub in sub_clues:
+                if isinstance(sub, dict) and isinstance(sub.get("params"), dict):
+                    stack.append(sub["params"])
 
     max_r = max([int(k[1:]) for k in coords if k[1:].isdigit()] or [1])
     max_c = max([ord(k[0].upper()) - 64 for k in coords if k and "A" <= k[0].upper() <= "Z"] or [1])
@@ -56,6 +75,18 @@ class DirectSemanticEvaluator:
             ValueError: Nếu kiểu manh mối hoặc tham số không hợp lệ.
             KeyError: Nếu thiếu giá trị gán của một ô cần kiểm tra.
         """
+        norm_assign = {k.strip().upper(): bool(v) for k, v in assignment.items()}
+        return self._evaluate_internal(clue, region_cells, norm_assign, depth=0, in_compound=False)
+
+    def _evaluate_internal(
+        self,
+        clue: dict[str, Any],
+        region_cells: list[str],
+        norm_assign: dict[str, bool],
+        *,
+        depth: int,
+        in_compound: bool,
+    ) -> bool:
         if not isinstance(clue, dict):
             raise ValueError(f"Clue must be a dict, got {type(clue).__name__}")
 
@@ -67,9 +98,6 @@ class DirectSemanticEvaluator:
         params = clue.get("params") or {}
         if not isinstance(params, dict):
             raise ValueError(f"Clue 'params' must be a dict, got {type(params).__name__}")
-
-        # Chuẩn hóa phép gán để hỗ trợ tra cứu case-insensitive
-        norm_assign = {k.strip().upper(): bool(v) for k, v in assignment.items()}
 
         if clue_type == "FACT":
             target = params.get("target")
@@ -121,7 +149,12 @@ class DirectSemanticEvaluator:
                 cells = params["targets"]
             else:
                 board_size = _infer_board_size(norm_assign, params)
-                cells = resolve_region(board_size, params, max_cells=8, allow_empty=True)
+                cells = resolve_region(
+                    board_size,
+                    params,
+                    max_cells=8 if in_compound else None,
+                    allow_empty=False,
+                )
 
             norm_cells = [c.strip().upper() for c in cells]
             if len(set(norm_cells)) != len(norm_cells):
@@ -129,6 +162,11 @@ class DirectSemanticEvaluator:
 
             if not norm_cells:
                 raise ValueError(f"{clue_type} clue requires non-empty region_cells")
+
+            if in_compound and len(norm_cells) > 8:
+                raise ValueError(
+                    f"{clue_type} region inside COMPOUND has {len(norm_cells)} cells; maximum is 8"
+                )
 
             for c in norm_cells:
                 if c not in norm_assign:
@@ -206,5 +244,23 @@ class DirectSemanticEvaluator:
             if op == ">":
                 return left_count > right_count
             return left_count == right_count
+
+        if clue_type == "COMPOUND":
+            op, sub_clues = validate_compound_params(params, depth=depth)
+            vals = [
+                self._evaluate_internal(sub, [], norm_assign, depth=depth + 1, in_compound=True)
+                for sub in sub_clues
+            ]
+            if op == "AND":
+                return all(vals)
+            if op == "OR":
+                return any(vals)
+            if op == "NOT":
+                return not vals[0]
+            if op == "IMPLIES":
+                return (not vals[0]) or vals[1]
+            if op == "XOR":
+                return vals[0] != vals[1]
+            return vals[0] == vals[1]
 
         raise ValueError(f"Unsupported clue type: '{raw_type}'")

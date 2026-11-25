@@ -114,7 +114,7 @@ def test_all_standard_puzzles_solve_without_guessing() -> None:
 def test_extension_puzzles_load_through_real_gui_backend() -> None:
     root = PUZZLE.parents[1] / "extensions"
     paths = sorted(root.glob("*.json"))
-    assert len(paths) == 3
+    assert len(paths) >= 3
     for path in paths:
         backend = AgentBackend(path)
         state = backend.get_public_state()
@@ -123,6 +123,9 @@ def test_extension_puzzles_load_through_real_gui_backend() -> None:
             if clue.type == "COMPARE_COUNT":
                 assert len(clue.regions) == 2
                 assert set(clue.region) == set(clue.regions[0]) | set(clue.regions[1])
+            elif clue.type == "COMPOUND":
+                assert len(clue.regions) == len(clue.params["clues"])
+                assert set(clue.region) == set().union(*clue.regions)
             else:
                 assert len(clue.regions) == 1
         agent = backend.agent
@@ -161,5 +164,18 @@ def test_empty_extension_region_is_valid_but_odd_parity_is_inconsistent() -> Non
     clue["params"]["region_value"] = []
     assert clue["params"]["parity"] == "ODD"
     agent = LogicAgent(GameEngine(Board(puzzle)))
+    with pytest.raises(ValueError, match="INCONSISTENT"):
+        agent.hint()
+
+
+def test_inconsistent_compound_clue_detected_by_agent() -> None:
+    path = PUZZLE.parents[1] / "extensions" / "puzzle_ext_compound_3x3_01.json"
+    puzzle = json.loads(path.read_text(encoding="utf-8"))
+    puzzle["cells"][0]["clue"]["params"] = {
+        "op": "NOT",
+        "clues": [{"type": "PARITY", "params": {"region_type": "EXPLICIT", "region_value": [], "parity": "EVEN"}}],
+    }
+    agent = LogicAgent(GameEngine(Board(puzzle)))
+    assert agent.check_entailment("B1") == "INCONSISTENT"
     with pytest.raises(ValueError, match="INCONSISTENT"):
         agent.hint()
