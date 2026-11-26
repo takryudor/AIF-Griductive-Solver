@@ -339,7 +339,8 @@ def score_puzzle(
         var = agent.vars.get_var(coord)
         opp = -var if verdict == "CRIMINAL" else var
 
-        prop, _ = up_probe.unit_propagate(kb_t + [[opp]], {})
+        norm_formula = up_probe._normalise_formula(kb_t + [[opp]], num_vars)
+        prop, _ = up_probe.unit_propagate(norm_formula, {})
         non_up = prop is not None
         proof_res = up_probe.solve(kb_t + [[opp]], num_vars)
 

@@ -52,7 +52,8 @@ class AgentBackend:
                         dict(params), [region])
 
     def load(self, path: str | Path) -> PublicState:
-        candidate = LogicAgent(GameEngine(Board.from_json(path)))
+        board = Board.from_json(path)
+        candidate = LogicAgent(GameEngine(board), move_seed=board.move_seed)
         if not candidate.is_public_knowledge_consistent():
             raise ValueError("INCONSISTENT public knowledge")
         self.agent = candidate

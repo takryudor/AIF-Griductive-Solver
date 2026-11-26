@@ -200,18 +200,29 @@ def extract_clue_cells(
         targets = params.get("targets")
         if not isinstance(targets, (list, tuple)) or len(targets) != 2:
             raise ValueError(f"{kind} requires 2 targets, got {targets!r}")
-        norm = [str(t).strip().upper() for t in targets]
+        if any(not isinstance(t, str) for t in targets):
+            raise ValueError(f"Invalid {kind} target type: {targets!r}")
+        norm = [t.strip().upper() for t in targets]
         for coord in norm:
             if not is_valid_coord(coord, size):
                 raise ValueError(f"Invalid {kind} target: {coord!r}")
+        if len(set(norm)) != 2:
+            raise ValueError(f"{kind} requires 2 distinct targets, got {targets!r}")
         return _row_major_sort(size, norm)
 
     if kind in ("EXACTLY", "AT_LEAST", "AT_MOST", "NO"):
-        if params.get("targets"):
-            cells = [str(c).strip().upper() for c in params["targets"]]
+        if "targets" in params and params["targets"] is not None:
+            raw_targets = params["targets"]
+            if not isinstance(raw_targets, (list, tuple)) or not raw_targets:
+                raise ValueError(f"{kind} 'targets' must be a non-empty list or tuple")
+            if any(not isinstance(c, str) for c in raw_targets):
+                raise ValueError(f"{kind} 'targets' must contain coordinate strings")
+            cells = [c.strip().upper() for c in raw_targets]
             for coord in cells:
                 if not is_valid_coord(coord, size):
                     raise ValueError(f"Invalid coordinate in targets: {coord!r}")
+            if len(set(cells)) != len(cells):
+                raise ValueError(f"{kind} 'targets' must not contain duplicate coordinates")
             if in_compound and len(cells) > 8:
                 raise ValueError(f"Region has {len(cells)} cells; maximum is 8")
             return _row_major_sort(size, cells)

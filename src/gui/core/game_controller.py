@@ -246,7 +246,9 @@ class GameController(QObject):
             if value.support:
                 self.clue_used.emit(value.support[0], value.coord)
             outcome = "INCONSISTENT" if reply.state.terminal == "INCONSISTENT" else "ACCEPTED"
-            self._verdict(VerdictResult(outcome, value.coord, value.trace_line, value.newly_revealed))
+            self._verdict(VerdictResult(
+                outcome, value.coord, value.trace_line, value.newly_revealed, support=value.support
+            ))
         elif operation in ("new", "load"):
             self.trace_line.emit(f"Loaded {reply.state.puzzle_name} ({reply.state.size}×{reply.state.size}).")
 

@@ -60,6 +60,8 @@ class DirectSemanticEvaluator:
         clue: dict[str, Any],
         region_cells: list[str],
         assignment: dict[str, bool],
+        *,
+        board_size: int | None = None,
     ) -> bool:
         """Kiểm tra phép gán hoàn chỉnh (coord -> is_criminal) có thỏa mãn manh mối không.
 
@@ -67,6 +69,7 @@ class DirectSemanticEvaluator:
             clue: Dict chứa thông tin manh mối (type, params,...).
             region_cells: Danh sách tọa độ các ô thuộc vùng ảnh hưởng.
             assignment: Dict ánh xạ tọa độ ô -> True (Criminal) / False (Innocent).
+            board_size: Kích thước lưới N tùy chọn (tránh suy diễn từ phép gán bộ phận).
 
         Returns:
             True nếu phép gán thỏa mãn ngữ nghĩa manh mối, ngược lại False.
@@ -76,7 +79,14 @@ class DirectSemanticEvaluator:
             KeyError: Nếu thiếu giá trị gán của một ô cần kiểm tra.
         """
         norm_assign = {k.strip().upper(): bool(v) for k, v in assignment.items()}
-        return self._evaluate_internal(clue, region_cells, norm_assign, depth=0, in_compound=False)
+        return self._evaluate_internal(
+            clue,
+            region_cells,
+            norm_assign,
+            depth=0,
+            in_compound=False,
+            board_size=board_size,
+        )
 
     def _evaluate_internal(
         self,
@@ -86,6 +96,7 @@ class DirectSemanticEvaluator:
         *,
         depth: int,
         in_compound: bool,
+        board_size: int | None = None,
     ) -> bool:
         if not isinstance(clue, dict):
             raise ValueError(f"Clue must be a dict, got {type(clue).__name__}")
@@ -148,9 +159,9 @@ class DirectSemanticEvaluator:
             elif params.get("targets"):
                 cells = params["targets"]
             elif "region_type" in params or "region_value" in params:
-                board_size = _infer_board_size(norm_assign, params)
+                resolved_size = board_size if board_size is not None else _infer_board_size(norm_assign, params)
                 cells = resolve_region(
-                    board_size,
+                    resolved_size,
                     params,
                     max_cells=8 if in_compound else None,
                     allow_empty=True,
@@ -207,8 +218,8 @@ class DirectSemanticEvaluator:
                 if len(set(cells)) != len(cells):
                     raise ValueError("PARITY region must not contain duplicate coordinates")
             else:
-                board_size = _infer_board_size(norm_assign, params)
-                cells = resolve_region(board_size, params, max_cells=8, allow_empty=True)
+                resolved_size = board_size if board_size is not None else _infer_board_size(norm_assign, params)
+                cells = resolve_region(resolved_size, params, max_cells=8, allow_empty=True)
 
             for c in cells:
                 if c not in norm_assign:
@@ -230,9 +241,9 @@ class DirectSemanticEvaluator:
             if not isinstance(reg1, dict) or not isinstance(reg2, dict):
                 raise ValueError("COMPARE_COUNT requires region_1 and region_2 to be dicts")
 
-            board_size = _infer_board_size(norm_assign, reg1, reg2)
-            left_cells = resolve_region(board_size, reg1, max_cells=8, allow_empty=True)
-            right_cells = resolve_region(board_size, reg2, max_cells=8, allow_empty=True)
+            resolved_size = board_size if board_size is not None else _infer_board_size(norm_assign, reg1, reg2)
+            left_cells = resolve_region(resolved_size, reg1, max_cells=8, allow_empty=True)
+            right_cells = resolve_region(resolved_size, reg2, max_cells=8, allow_empty=True)
 
             for c in set(left_cells) | set(right_cells):
                 if c not in norm_assign:
@@ -250,7 +261,14 @@ class DirectSemanticEvaluator:
         if clue_type == "COMPOUND":
             op, sub_clues = validate_compound_params(params, depth=depth)
             vals = [
-                self._evaluate_internal(sub, [], norm_assign, depth=depth + 1, in_compound=True)
+                self._evaluate_internal(
+                    sub,
+                    [],
+                    norm_assign,
+                    depth=depth + 1,
+                    in_compound=True,
+                    board_size=board_size,
+                )
                 for sub in sub_clues
             ]
             if op == "AND":

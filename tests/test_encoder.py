@@ -1066,76 +1066,6 @@ class TestCrossValidationExtensions:
             result = solver.solve(clauses + assumptions, total_vars)
             assert (result.status == "SAT") == expected, f"Mismatch on {assign} for op '{op}'"
 
-    @pytest.mark.parametrize("op", ["AND", "OR", "XOR", "IMPLIES", "IFF"])
-    def test_compound_binary_exhaustive_truth_table(self, op: str) -> None:
-        from src.solver.dpll import DPLLSolver
-        vm = VarManager(3)
-        encoder = CNFEncoder(vm)
-        evaluator = DirectSemanticEvaluator()
-        solver = DPLLSolver()
-
-        sub_left = {
-            "type": "EXACTLY",
-            "params": {"count": 1, "region_type": "EXPLICIT", "region_value": ["A1", "B1"]},
-        }
-        sub_right = {
-            "type": "PARITY",
-            "params": {"region_type": "EXPLICIT", "region_value": ["B1", "C1"], "parity": "ODD"},
-        }
-        clue = {"type": "COMPOUND", "params": {"op": op, "clues": [sub_left, sub_right]}}
-        clauses = encoder.encode_clue(clue, [])
-        total_vars = vm.primary_vars + vm.stats()["aux_vars"]
-        cells = ["A1", "B1", "C1"]
-
-        for bits in itertools.product([False, True], repeat=len(cells)):
-            assign = dict(zip(cells, bits))
-            expected = evaluator.evaluate(clue, [], assign)
-            assumptions = [[vm.get_var(c) if assign[c] else -vm.get_var(c)] for c in cells]
-            result = solver.solve(clauses + assumptions, total_vars)
-            assert (result.status == "SAT") == expected, f"Mismatch on {assign} for op '{op}'"
-
-    def test_compound_nested_and_nary_exhaustive_truth_table(self) -> None:
-        from src.solver.dpll import DPLLSolver
-        vm = VarManager(3)
-        encoder = CNFEncoder(vm)
-        evaluator = DirectSemanticEvaluator()
-        solver = DPLLSolver()
-
-        clue = {
-            "type": "COMPOUND",
-            "params": {
-                "op": "OR",
-                "clues": [
-                    {
-                        "type": "COMPOUND",
-                        "params": {
-                            "op": "NOT",
-                            "clues": [{"type": "SAME", "params": {"targets": ["A1", "B1"]}}],
-                        },
-                    },
-                    {
-                        "type": "COMPARE_COUNT",
-                        "params": {
-                            "region_1": {"region_type": "EXPLICIT", "region_value": ["B1", "C1"]},
-                            "op": "=",
-                            "region_2": {"region_type": "EXPLICIT", "region_value": ["A2"]},
-                        },
-                    },
-                    {"type": "AT_LEAST", "params": {"count": 1, "region_type": "EXPLICIT", "region_value": ["A1", "A2"]}},
-                ],
-            },
-        }
-        clauses = encoder.encode_clue(clue, [])
-        total_vars = vm.primary_vars + vm.stats()["aux_vars"]
-        cells = ["A1", "B1", "C1", "A2"]
-
-        for bits in itertools.product([False, True], repeat=len(cells)):
-            assign = dict(zip(cells, bits))
-            expected = evaluator.evaluate(clue, [], assign)
-            assumptions = [[vm.get_var(c) if assign[c] else -vm.get_var(c)] for c in cells]
-            result = solver.solve(clauses + assumptions, total_vars)
-            assert (result.status == "SAT") == expected, f"Mismatch on nested COMPOUND for {assign}"
-
     @pytest.mark.parametrize("op", ["<", ">", "="])
     def test_compare_count_exhaustive_disjoint(self, op: str) -> None:
         from src.solver.dpll import DPLLSolver
@@ -1234,5 +1164,20 @@ class TestCrossValidationExtensions:
             assumptions = [[vm.get_var(c) if assign[c] else -vm.get_var(c)] for c in cells]
             result = solver.solve(clauses + assumptions, total_vars)
             assert (result.status == "SAT") == expected, f"Mismatch on nested COMPOUND for {assign}"
+
+
+def test_extract_clue_cells_validation_edge_cases() -> None:
+    from src.logic.coords import extract_clue_cells
+
+    for bad_clue in [
+        {"type": "SAME", "params": {"targets": ["A1", "A1"]}},
+        {"type": "DIFFERENT", "params": {"targets": ["B2", "b2"]}},
+        {"type": "EXACTLY", "params": {"count": 1, "targets": "A1"}},
+        {"type": "AT_LEAST", "params": {"count": 1, "targets": ["A1", "A1"]}},
+        {"type": "AT_MOST", "params": {"count": 0, "targets": []}},
+    ]:
+        with pytest.raises(ValueError):
+            extract_clue_cells(3, bad_clue)
+
 
 

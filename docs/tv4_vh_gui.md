@@ -45,7 +45,7 @@
 Đọc cấu trúc JSON và quy tắc vùng tại [schema dùng chung](context/puzzle_schema.md), mục 6: `PARITY.params` chứa `region_type`, `region_value`, `parity`; `COMPARE_COUNT.params` chứa `region_1`, `op`, `region_2`.
 
 - Khi người dùng click vào manh mối `COMPARE_COUNT(region_1, op, region_2)`:
-  - Highlight đồng thời cả 2 vùng trên bàn cờ với 2 màu viền khác nhau (ví dụ: `region_1` viền Xanh dương, `region_2` viền Cam/Tím).
+  - Highlight đồng thời hai vùng. `region_1` dùng viền xanh dương nét liền và `region_2` dùng viền tím nét đứt.
   - Với ô thuộc cả hai vùng, hiển thị dấu hiệu kết hợp để nhận biết cả hai tập; giữ riêng hai vùng trong adapter.
 - Khi click vào manh mối `PARITY(region, parity)`: Highlight vùng tương tự các manh mối đếm thông thường.
 
@@ -178,6 +178,33 @@ Chia cửa sổ thành 3 khu vực trực quan:
 - Smoke headless đã qua navigation, Load 3×3/4×4/5×5, highlight, đổi Dark/Light giữ trạng thái, Hint, Step, Restart. `python -m pytest tests -q -p no:cacheprovider`: 4 passed; đây là 4 test placeholder của nhóm, không thay thế nghiệm thu engine hay dữ liệu TV5.
 - `capture_all_screenshots.py` đã xuất 30 PNG ở 2560×1600 (2×), gồm bàn 3×3/4×4/5×5 và highlight trong cả Dark/Light; output kiểm chứng nằm trong `/tmp`, không thêm file vào repo.
 - Khi xem ảnh đã sửa gọn clue đè nghề nghiệp trên thẻ, màu chữ được chốt quá sớm lúc import, và màu toolbar không đổi đầy đủ theo theme (`widgets/card_widget.py`, `widgets/toolbar.py`). Bỏ hàm vẽ preview rỗng; clue chỉ ẩn trên thẻ quá nhỏ không đủ chỗ, nội dung vẫn có trong tooltip/popover. Công cụ chụp bỏ chọn trước khi kích hoạt clue để ảnh highlight không vô tình tắt vùng đang chọn.
+
+### Cập nhật giao diện TV4 (24/11/2026)
+
+- Dark và Light dùng cùng hệ thiết kế Warm Editorial, với bảng màu, font, độ tương phản và lệnh xuất ảnh trong [README GUI](../src/gui/README.md).
+- Toàn bộ mặt thẻ dùng chung phép biến đổi khi lật. Mặt đã mở xuất hiện tại điểm giữa. Kiểm tra offscreen bao gồm frame ở 5 mốc, cửa sổ tối thiểu và dọn animation khi đổi theme, tải bàn hoặc Restart.
+- Smoke giải hết 23 puzzle chính thức được engine hỗ trợ, gồm 16 bài gốc và 7 bài bổ sung. Bốn fixture `COMPOUND` kiểm tra đường dẫn báo lỗi tải và giữ phiên chơi. TV4 và TV5 còn bước nghiệm thu chuyển động trên desktop thật.
+
+### GUI khối nổi — Đợt 1 & Đợt 2
+
+- Bàn cờ dùng độ dày làm tín hiệu tiến độ. Thẻ úp có đáy đặc 4 px, vòng focus bàn phím bao trọn cả mặt lẫn đáy ở mọi trạng thái. Khi lật, cả đáy và mặt đi chung phép biến đổi và mặt đã mở nằm phẳng.
+- San hô dùng cho thao tác chính và focus (`DARK_THEME.accent_border` `#9F645C` đạt $\ge 3.0:1$ so với mọi bề mặt tối). Hint giữ hổ phách, Criminal có đỏ rượu và biểu tượng riêng. [Token màu và phép đo](../src/gui/README.md#tactile-editorial-theme).
+- Hộp thoại modal (`ConfirmDialog`, `ResultDialog`, Settings trong Pause) dùng `RaisedDialog` frameless nền trong suốt kèm scrim làm tối cửa sổ cha và đáy 8 px; tự dự phòng khung chuẩn khi không có compositor.
+- Cấu trúc panel nhiều lớp Đợt 2: `PanelHeader` (mono hoa + kẻ mảnh) và trạng thái hướng dẫn khi ít clue; thanh công cụ dọc bên trái bàn cờ (Hint, Step, Auto Solve lún + san hô khi chạy, Restart) tự thu gọn ngang ở cửa sổ hẹp; thanh tiến độ chia $N$ đoạn (`9/16/25`) kèm chip thống kê mono; `HomeHero` minh họa 3 lớp bằng dữ liệu mẫu; `HintConnectorOverlay` nối đường hổ phách không chặn chuột từ clue tới ô đích; `ToggleSwitch` và `SegmentedControl` ở Settings giữ nguyên khóa `SettingsStore`; nền chấm mờ cache theo kích thước cùng tick mark hàng/cột.
+
+### Cập nhật màn hình tiêu đề TV4 (25/11/2026)
+
+- Dark dùng đáy đặc tối hơn cho nút phụ, thẻ úp, panel và dialog. Độ dày và phép biến đổi của thẻ lật giữ nguyên.
+- Menu chính dùng cột chữ căn giữa với điều hướng ↑/↓, Tab, Enter và Space. Chuột và bàn phím chia sẻ một mục chọn có viền san hô. Chọn puzzle, How to Play, Settings và About dùng tiêu đề serif căn giữa, khối nổi và hạt nền tĩnh trong Dark. VHS động chỉ chạy ở Home. Light dùng nền be phẳng.
+- **Auto-solve delay** được chỉnh và lưu trong Settings, kể cả khi mở Settings từ Pause. About hiển thị tên, MSSV và phân công của năm thành viên theo README gốc.
+- Bộ chụp báo cáo xuất menu sạch ở ba kích thước. Thêm `--include-retro` để lấy riêng `home-retro-dark.png`. Xem [README GUI](../src/gui/README.md#verification-and-media).
+
+### Hai chế độ bề mặt Noir và Cute (25/11/2026)
+
+- Dark Noir dùng depth 0, viền 1 px và bo thẻ/panel/ô nhập 6/8/4 px. Thẻ úp dùng viền sáng và bốn dấu góc để phân biệt trong ảnh xám. Hover đổi viền san hô, press làm nền tối. Hạt và scanline tĩnh nằm sau mọi trang Dark. Bàn cờ có nền riêng. VHS động theo công tắc Retro effect trên Home.
+- Light Cute dùng depth 4/6/8 px, bo thẻ/panel/ô nhập 6/8/5 px, nút thường 8 px. Nút gạt và bộ chọn giữ độ bo cũ. Khung menu 6 px bao tiêu đề, mục điều hướng và avatar. Các điều khiển cỡ bàn, spinbox và combobox dùng viền focus san hô.
+- Cả hai dùng chung `RaisedSurface`, `RaisedPanel`, `RaisedButton` và `RaisedDialog`. Qt cập nhật palette, bán kính, độ dày và padding theo theme đang hoạt động. Khi đổi theme lúc thẻ lật, thẻ chuyển tới mặt cuối với token hiện tại. Modal vẫn mở và Auto Solve tiếp tục chạy khi đổi theme giữa ván.
+- Bảng geometry, màu và cách thêm widget nằm trong [README GUI](../src/gui/README.md#tactile-editorial-theme). Lệnh chụp offscreen xuất ảnh xám Dark, trạng thái nút, focus, modal và 20 frame lật tất định.
 
 ### 6. Checklist trước Pull Request
 

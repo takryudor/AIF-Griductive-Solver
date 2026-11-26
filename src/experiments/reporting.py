@@ -509,10 +509,15 @@ def plot_comparison(rows: list[TrialResult], output_path: Path, *, dpi: int = DE
         ax_calls.set_ylabel("Mean completed SAT calls per puzzle")
         ax_calls.set_title("Mean SAT calls comparison")
         figure.suptitle("Benchmark comparison across runners (core & extensions)", fontsize=12, fontweight="bold")
+        repeat_counts = set(Counter((r.runner, r.path) for r in filtered).values())
+        repeat_suffix = ""
+        if len(repeat_counts) == 1:
+            n_rep = next(iter(repeat_counts))
+            repeat_suffix = f" ({n_rep} sequential repeat{'s' if n_rep != 1 else ''} per puzzle)"
         footer = (
             "Averages computed over unique solved puzzles per group; UNSUP. marks unsupported puzzle classes."
             if has_unsup
-            else "Averages computed over unique solved puzzles per group (3 sequential repeats per puzzle)."
+            else f"Averages computed over unique solved puzzles per group{repeat_suffix}."
         )
         figure.text(0.5, 0.015, footer, ha="center", fontsize=8, color="#4A5568")
         figure.tight_layout(rect=(0, 0.05, 1, 0.94))

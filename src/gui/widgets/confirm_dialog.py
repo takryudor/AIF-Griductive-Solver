@@ -1,38 +1,39 @@
 """A consistently styled confirmation dialog for controller-owned actions."""
 from __future__ import annotations
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from typing import Any
+
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from src.gui.core.strings import UI
-from src.gui.theme.theme import THEME
+from .raised_dialog import RaisedDialog
+from .raised_surface import RaisedButton
 
 
-class ConfirmDialog(QDialog):
+class ConfirmDialog(RaisedDialog):
     """Return Accepted only when the user explicitly confirms."""
     def __init__(self, title: str = UI.discard_title, message: str = UI.discard_message,
-                 parent: QWidget | None = None) -> None:
-        super().__init__(parent)
+                 parent: QWidget | None = None, *, settings: Any = None) -> None:
+        super().__init__(parent, settings=settings, panel_name="confirmPanel")
+        self.setObjectName("confirmDialog")
         self.setWindowTitle(title)
-        self.setModal(True)
-        self.setMinimumWidth(380)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 22)
+        self.setMinimumWidth(396)
+        layout = QVBoxLayout(self.panel)
+        self.panel.set_face_margins(24, 22, 24, 22)
         layout.setSpacing(16)
-        heading = QLabel(title, self)
+        heading = QLabel(title, self.panel)
         heading.setWordWrap(True)
-        heading.setStyleSheet(f"font-size:19px;font-weight:700;color:{THEME.menu_title};")
+        heading.setObjectName("dialogTitle")
         layout.addWidget(heading)
-        body = QLabel(message, self)
+        body = QLabel(message, self.panel)
         body.setWordWrap(True)
         layout.addWidget(body)
         row = QHBoxLayout()
         row.addStretch()
-        self.cancel_button = QPushButton(UI.cancel, self)
+        self.cancel_button = RaisedButton(UI.cancel, self.panel, settings=settings)
         self.cancel_button.setProperty("role", "secondary")
-        self.confirm_button = QPushButton(UI.confirm, self)
-        self.confirm_button.setStyleSheet(f"background:{THEME.primary};color:{THEME.panel};")
+        self.confirm_button = RaisedButton(UI.confirm, self.panel, settings=settings)
         self.cancel_button.clicked.connect(self.reject)
         self.confirm_button.clicked.connect(self.accept)
-        self.cancel_button.setDefault(True)
+        self.confirm_button.setDefault(True)
         row.addWidget(self.cancel_button)
         row.addWidget(self.confirm_button)
         layout.addLayout(row)

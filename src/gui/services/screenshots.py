@@ -1,10 +1,13 @@
 """Report-ready Qt PNG export, independent of screen device-pixel ratio."""
+from contextlib import ExitStack
 from datetime import datetime
 import logging
 from pathlib import Path
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QApplication, QWidget
+
+from ..widgets.retro_overlay import RetroOverlay
 
 def _belongs_to(popup: QWidget, widget: QWidget) -> bool:
     current = popup.parentWidget()
@@ -15,7 +18,15 @@ def _belongs_to(popup: QWidget, widget: QWidget) -> bool:
     return False
 
 
-def save_screenshot(widget: QWidget, path: Path | None = None) -> Path:
+def save_screenshot(widget: QWidget, path: Path | None = None, *, include_retro: bool = False) -> Path:
+    with ExitStack() as stack:
+        if not include_retro:
+            for overlay in widget.findChildren(RetroOverlay):
+                stack.enter_context(overlay.clean_capture())
+        return _save_screenshot(widget, path)
+
+
+def _save_screenshot(widget: QWidget, path: Path | None) -> Path:
     if path is None:
         path = Path.cwd() / "screenshots" / f"griductive-{datetime.now():%Y%m%d-%H%M%S-%f}.png"
     path = Path(path)

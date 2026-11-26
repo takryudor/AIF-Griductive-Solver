@@ -837,7 +837,7 @@ def _attempt_build(
             num_vars = vm.primary_vars + vm.stats()["aux_vars"]
             v = vm.get_var(fc[0])
             opp = -v if fc[0] in criminals else v
-            prop, _ = dpll.unit_propagate(kb + [[opp]], {})
+            prop, _ = dpll.unit_propagate(dpll._normalise_formula(kb + [[opp]], num_vars), {})
             non_up = 1 if prop is not None else 0
             proof_bt = 0
             if non_up:
@@ -947,7 +947,7 @@ def _attempt_build(
                     num_vars = vm.primary_vars + vm.stats()["aux_vars"]
                     v_id = vm.get_var(fc_new[0])
                     opp = -v_id if fc_new[0] in criminals else v_id
-                    prop, _ = dpll.unit_propagate(kb + [[opp]], {})
+                    prop, _ = dpll.unit_propagate(dpll._normalise_formula(kb + [[opp]], num_vars), {})
                     non_up = 1 if prop is not None else 0
                     proof_bt = 0
                     proof_dec = 0
@@ -1349,7 +1349,11 @@ def prune_and_weaken_puzzle(
 
     for slot in candidate_slots:
         idx = coord_to_idx[slot]
-        if idx == 0 and require_compound_initial:
+        if (
+            require_compound_initial
+            and best_doc["cells"][idx]["is_revealed_initially"]
+            and best_doc["cells"][idx]["clue"]["type"] == "COMPOUND"
+        ):
             continue
         old_clue = json.loads(json.dumps(best_doc["cells"][idx]["clue"]))
         if old_clue["type"] == "FACT" and require_full_coverage:

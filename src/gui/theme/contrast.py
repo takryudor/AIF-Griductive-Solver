@@ -1,7 +1,7 @@
-"""WCAG contrast for actual foreground/background combinations in both themes."""
+"""Relative luminance and measured contrast for the raised palettes."""
 from __future__ import annotations
 
-from .theme import DARK_THEME, LIGHT_THEME, THEME, Theme
+from .theme import CONTROL_GLYPH, THEME, Theme
 
 
 def luminance(color: str) -> float:
@@ -17,25 +17,51 @@ def contrast_ratio(first: str, second: str) -> float:
 
 def text_pairs(theme: Theme = THEME) -> tuple[tuple[str, str], ...]:
     p = theme
-    pairs = [
-        (p.text, p.window),
-        (p.text, p.panel),
-        (p.text, p.raised),
-        (p.secondary, p.panel),
-        (p.secondary, p.raised),
-        (p.primary_text, p.primary),
-        (p.primary_hover_text, p.primary_hover),
-        (p.secondary_button_text, p.secondary_button),
-        (p.auto_text, p.auto),
-        (p.auto_text, p.auto_hover),
-        (p.criminal_badge_text, p.criminal_badge),
-        (p.innocent_badge_text, p.innocent_badge),
-        (p.secondary_for("criminal"), p.criminal),
-        (p.secondary_for("innocent"), p.innocent),
-    ]
-
+    surfaces = (p.bg, p.surface, p.surface_raised, p.card_hidden)
+    pairs = [(color, surface) for color in (p.text, p.text_muted, p.text_faint) for surface in surfaces]
+    pairs.extend((
+        (p.on_accent, p.accent),
+        (p.on_accent, p.primary_hover),
+        (p.on_accent, p.primary_pressed),
+        (p.secondary_button_text, p.button),
+        (p.secondary_button_text, p.secondary_hover),
+        (p.secondary_button_text, p.secondary_pressed),
+        (p.text_faint, p.hidden_pressed),
+        (p.text_faint, p.disabled),
+        (p.innocent_badge_text, p.innocent),
+        (p.criminal_badge_text, p.criminal),
+    ))
+    pairs.extend((color, surface) for color in p.compare_colors for surface in (p.surface, p.surface_raised))
+    pairs.extend((p.text, avatar) for avatar in p.avatars)
     for outcome in ("ACCEPTED", "NOT_PROVABLE", "CONTRADICTED", "SOLVED", "INCONSISTENT", "INFO"):
-        surface, text_col = p.banner(outcome)
-        pairs.append((text_col, surface))
+        surface, text = p.banner(outcome)
+        pairs.append((text, surface))
+    return tuple(pairs)
 
+
+def indicator_pairs(theme: Theme = THEME) -> tuple[tuple[str, str], ...]:
+    p = theme
+    surfaces = (p.bg, p.surface, p.surface_raised)
+    board_fills = (p.card_hidden, p.innocent, p.criminal)
+    pairs = [(p.border, fill) for fill in (*surfaces, p.card_hidden, p.button, p.secondary_hover, p.disabled)]
+    pairs.extend(
+        (stroke, fill)
+        for stroke in (p.focus, p.hint, *p.compare_colors)
+        for fill in (*board_fills, *surfaces)
+    )
+    pairs.extend((
+        (p.hidden_border, p.card_hidden),
+        (p.hidden_border, p.hidden_pressed),
+        (p.hidden_border, p.bg),
+        (p.innocent_border, p.innocent),
+        (p.innocent_border, p.bg),
+        (p.criminal_border, p.criminal),
+        (p.criminal_border, p.bg),
+        (p.warning_border, p.not_provable),
+        (p.progress_fill, p.progress_track),
+        (CONTROL_GLYPH, p.surface_raised),
+    ))
+    pairs.extend((p.accent_border, surface) for surface in surfaces)
+    if not p.is_dark:
+        pairs.extend(((p.accent_border, p.accent), (p.accent_border, p.primary_hover)))
     return tuple(pairs)

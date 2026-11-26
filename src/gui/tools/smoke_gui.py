@@ -21,6 +21,13 @@ from ..core.settings_store import SettingsStore
 from ..mock.puzzle_factory import generate
 
 PUZZLES = Path(__file__).resolve().parents[3] / "data" / "puzzles"
+REQUIRED_PUZZLES = {
+    *(f"{size}x{size}/puzzle_{size}x{size}_{number:02}.json"
+      for size, count in ((3, 5), (4, 5), (5, 3)) for number in range(1, count + 1)),
+    "extensions/puzzle_ext_compare_3x3_01.json",
+    "extensions/puzzle_ext_mixed_4x4_01.json",
+    "extensions/puzzle_ext_parity_3x3_01.json",
+}
 
 
 def wait_for(predicate: Callable[[], bool], timeout: float = 10) -> None:
@@ -31,10 +38,27 @@ def wait_for(predicate: Callable[[], bool], timeout: float = 10) -> None:
         QTest.qWait(10)
 
 
+def check_rejected_load(window: GriductiveApp, path: Path, errors: list[str], *reasons: str) -> None:
+    previous = window.controller.state
+    logging.disable(logging.CRITICAL)
+    try:
+        window.load_puzzle(path)
+        wait_for(lambda: not window.controller.busy)
+    finally:
+        logging.disable(logging.NOTSET)
+    assert len(errors) == 1 and all(reason in errors[0] for reason in reasons), (path, errors)
+    assert window.controller.state == previous, path
+    assert window._error_dialog is not None and window._error_dialog.isVisible()
+    window._error_dialog.close()
+    errors.clear()
+
+
 def check_official_puzzles(window: GriductiveApp) -> int:
     controller = window.controller
     count = 0
-    saw_overlap = saw_parity = False
+    saw_overlap = saw_parity = saw_compound = False
+    missing = {path for path in REQUIRED_PUZZLES if not (PUZZLES / path).is_file()}
+    assert not missing, f"Missing official puzzles: {sorted(missing)}"
     for folder in ("3x3", "4x4", "5x5", "extensions"):
         for path in sorted((PUZZLES / folder).glob("*.json")):
             window.load_puzzle(path)
@@ -51,13 +75,18 @@ def check_official_puzzles(window: GriductiveApp) -> int:
             assert controller.state.solved_count == initial.solved_count + 1, path
 
             if folder == "extensions":
+                checked_clues = set()
                 while controller.state.terminal is None:
                     for clue in controller.state.revealed_clues:
-                        if clue.type == "PARITY":
+                        if clue.id in checked_clues:
+                            continue
+                        checked_clues.add(clue.id)
+                        if clue.type in ("PARITY", "COMPOUND"):
                             window.game.select_clue(clue)
                             assert {coord for coord, card in window.game.board.cards.items()
                                     if card.highlighted} == set(clue.region)
-                            saw_parity = True
+                            saw_parity |= clue.type == "PARITY"
+                            saw_compound |= clue.type == "COMPOUND"
                         if clue.type == "COMPARE_COUNT":
                             left, right = map(set, clue.regions)
                             window.game.clear_highlight()
@@ -84,7 +113,7 @@ def check_official_puzzles(window: GriductiveApp) -> int:
             assert controller.state == initial, path
             count += 1
 
-    assert saw_overlap and saw_parity
+    assert saw_overlap and saw_parity and saw_compound
     return count
 
 
@@ -108,17 +137,8 @@ def check_verdicts_and_invalid_load(window: GriductiveApp, folder: Path, errors:
     assert progressed.solved_count == initial.solved_count + 1
     bad_file = folder / "invalid.json"
     bad_file.write_text("{}", encoding="utf-8")
-    logging.disable(logging.CRITICAL)
-    try:
-        window.load_puzzle(bad_file)
-        wait_for(lambda: not controller.busy)
-    finally:
-        logging.disable(logging.NOTSET)
-    assert len(errors) == 1 and controller.state == progressed
-    assert "Board size must be 3, 4, or 5" in errors[0]
-    assert window._error_dialog is not None
-    window._error_dialog.close()
-    errors.clear()
+    check_rejected_load(window, bad_file, errors, "Board size must be 3, 4, or 5")
+    assert controller.state == progressed
     assert controller.restart()
     wait_for(lambda: not controller.busy)
     assert controller.state == initial
@@ -130,27 +150,35 @@ def check_verdicts_and_invalid_load(window: GriductiveApp, folder: Path, errors:
     controller.toggle_auto()
     wait_for(lambda: not controller.auto_timer.isActive() and not controller.busy)
     assert controller.state == stalled and not errors
+    check_rejected_load(window, PUZZLES / "edge_cases" / "puzzle_edge_inconsistent.json",
+                        errors, "INCONSISTENT public knowledge")
+
+
+def write_inconsistent_puzzle(folder: Path, coord: str) -> tuple[Path, str]:
+    source = PUZZLES / "3x3" / "puzzle_3x3_01.json"
+    data = json.loads(source.read_text(encoding="utf-8"))
+    target = next(cell for cell in data["cells"] if cell["coord"] == coord)
+    verdict = target["secret_role"]
+    opposite = "INNOCENT" if verdict == "CRIMINAL" else "CRIMINAL"
+    target["clue"].update(type="FACT", params={"target": coord, "status": opposite},
+                          description=f"{coord} is {opposite}.")
+    path = folder / f"inconsistent-{coord}.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path, verdict.lower()
 
 
 def check_inconsistent_games(window: GriductiveApp, folder: Path) -> None:
     controller = window.controller
     source = PUZZLES / "3x3" / "puzzle_3x3_01.json"
     for coord in ("A2", "B1"):
-        data = json.loads(source.read_text(encoding="utf-8"))
-        target = next(cell for cell in data["cells"] if cell["coord"] == coord)
-        verdict = target["secret_role"]
-        opposite = "INNOCENT" if verdict == "CRIMINAL" else "CRIMINAL"
-        target["clue"].update(type="FACT", params={"target": coord, "status": opposite},
-                              description=f"{coord} is {opposite}.")
-        path = folder / f"inconsistent-{coord}.json"
-        path.write_text(json.dumps(data), encoding="utf-8")
+        path, verdict = write_inconsistent_puzzle(folder, coord)
         window.load_puzzle(path)
         wait_for(lambda: not controller.busy)
         initial = controller.state
         assert initial is not None and initial.terminal is None
 
         if coord == "A2":
-            assert controller.apply_verdict(coord, verdict.lower())
+            assert controller.apply_verdict(coord, verdict)
         else:
             controller.toggle_auto()
             assert controller.auto_timer.isActive()
@@ -212,7 +240,7 @@ def main() -> int:
             check_verdicts_and_invalid_load(window, folder, errors)
             check_inconsistent_games(window, folder)
             checked = check_official_puzzles(window)
-            assert checked == 16 and not errors, errors
+            assert checked >= len(REQUIRED_PUZZLES) and not errors, (checked, errors)
             assert window.select.size_spin.maximum() == 5
             assert window.select.size_spin.value() == 5
             for size, difficulty in ((3, "easy"), (4, "medium"), (5, "hard")):
@@ -231,7 +259,7 @@ def main() -> int:
             window.close()
             window.deleteLater()
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    print(f"GUI smoke passed: {checked} official puzzles, verdicts, Hint/Auto Solve, "
+    print(f"GUI smoke passed: {checked} official puzzles solved, including COMPOUND, verdicts, Hint/Auto Solve, "
           "Restart, failed Load, presets/custom, extension highlights, "
           "inconsistency handling, and avatar persistence.")
     return 0

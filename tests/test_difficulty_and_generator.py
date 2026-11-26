@@ -94,7 +94,7 @@ def test_difficulty_scorer_supports_compound_puzzles() -> None:
 
 
 def test_prune_and_weaken_preserves_validity_and_detective_style() -> None:
-    doc = json.loads((PUZZLES_DIR / "3x3" / "puzzle_3x3_02.json").read_text(encoding="utf-8"))
+    doc = json.loads((PUZZLES_DIR / "3x3" / "puzzle_3x3_04.json").read_text(encoding="utf-8"))
     pruned, rep = prune_and_weaken_puzzle(doc, allow_extensions=False, max_runtime_ms=500.0)
     validate_single_puzzle(pruned, Path("pruned_3x3.json"))
     assert rep.status == "SOLVED" and rep.uniqueness == "UNIQUE"

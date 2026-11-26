@@ -175,3 +175,25 @@ def test_phase_one_fixtures_load_without_changing_cell_content(size: int, origin
     canonical = json.dumps(lookup, sort_keys=True, ensure_ascii=False).encode("utf-8")
     assert hashlib.sha256(canonical).hexdigest() == original_digest
     assert Board.from_json(fixture).get_all_coords() == [cell["coord"] for cell in data["cells"]]
+
+
+@pytest.mark.parametrize("bad_field", ["id", "description"])
+def test_board_rejects_none_subclue_metadata(bad_field: str) -> None:
+    data = json.loads(PUZZLE.read_text(encoding="utf-8"))
+    data["cells"][0]["clue"] = {
+        "id": "clue_A1",
+        "type": "COMPOUND",
+        "params": {
+            "op": "NOT",
+            "clues": [
+                {
+                    bad_field: None,
+                    "type": "FACT",
+                    "params": {"target": "A1", "status": "CRIMINAL"},
+                }
+            ],
+        },
+        "description": "Invalid sub-clue metadata.",
+    }
+    with pytest.raises(ValueError, match=f"sub-clue {bad_field}"):
+        Board(data)

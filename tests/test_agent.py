@@ -86,6 +86,20 @@ def test_uniqueness_audits_only_explicit_full_clues() -> None:
         agent.check_uniqueness()
 
 
+def test_puzzle_evaluation_reports_multi_clue_steps_without_changing_game() -> None:
+    path = PUZZLE.with_name("puzzle_3x3_04.json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    agent = LogicAgent(GameEngine(Board(data)))
+    before = agent.engine.get_public_state()
+    report = agent.evaluate_puzzle([cell["clue"] for cell in data["cells"]])
+    assert report["status"] == "SOLVED"
+    assert report["uniqueness"] == "UNIQUE"
+    assert report["multi_clue_steps"] > 0
+    assert all(not step["single_clue_proofs"] for step in report["steps"]
+               if step["requires_multiple_clues"])
+    assert agent.engine.get_public_state() == before
+
+
 def test_gui_adapter_proves_before_reveal() -> None:
     backend = AgentBackend(PUZZLE)
     before = backend.get_public_state()
@@ -116,6 +130,8 @@ def test_extension_puzzles_load_through_real_gui_backend() -> None:
     paths = sorted(root.glob("*.json"))
     assert len(paths) >= 3
     for path in paths:
+        puzzle = json.loads(path.read_text(encoding="utf-8"))
+        clues = [cell["clue"] for cell in puzzle["cells"]]
         backend = AgentBackend(path)
         state = backend.get_public_state()
         assert state.revealed_clues
@@ -131,9 +147,18 @@ def test_extension_puzzles_load_through_real_gui_backend() -> None:
         agent = backend.agent
         assert agent is not None
         assert agent.solve_all()["status"] == "SOLVED"
-        puzzle = json.loads(path.read_text(encoding="utf-8"))
-        clues = [cell["clue"] for cell in puzzle["cells"]]
         assert agent.check_uniqueness(clues) == "UNIQUE"
+
+
+def test_compound_clues_support_nested_logic_and_gui_regions() -> None:
+    path = PUZZLE.parents[1] / "extensions/puzzle_ext_compound_4x4_01.json"
+    backend = AgentBackend(path)
+    agent = backend.agent
+    assert agent is not None
+    assert agent.solve_all()["status"] == "SOLVED"
+    compound = [clue for clue in backend.get_public_state().revealed_clues
+                if clue.type == "COMPOUND"]
+    assert compound and all(clue.region for clue in compound)
 
 
 @pytest.mark.parametrize("extension_file, region_key", [
@@ -255,3 +280,30 @@ def test_gui_adapter_preserves_generated_faces_without_revealing_private_data(tm
     assert backend.auto_solve_step() is not None
     assert backend.restart() == state
     assert backend.load(PUZZLE).cells[0].face_id == "face_01"
+
+
+@pytest.mark.parametrize("size", [3, 4, 5])
+@pytest.mark.parametrize(("level", "percent", "minimum_multi"), [
+    ("easy", 30, .08), ("medium", 60, .20), ("hard", 100, .32),
+])
+def test_generated_difficulty_and_seeded_reveals(size, level, percent, minimum_multi, tmp_path):
+    from src.gui.mock.puzzle_factory import generate
+
+    openings = set()
+    for seed in (7, 42):
+        puzzle = generate(size, seed, level)
+        data = puzzle.to_dict()
+        assert generate(size, seed, level).to_dict() == data
+        openings.add(tuple(sorted(puzzle.initially_revealed)))
+        clues = [c["clue"] for c in data["cells"]]
+        assert sum(c["type"] == "COMPOUND" for c in clues) == (size * size * percent + 50) // 100
+        path = tmp_path / "generated.json"
+        path.write_text(json.dumps(data))
+        backend = AgentBackend(path)
+        report = backend.agent.evaluate_puzzle(clues)
+        assert (report["status"], report["uniqueness"]) == ("SOLVED", "UNIQUE")
+        assert report["multi_clue_ratio"] >= minimum_multi
+        hidden = [cell["coord"] for cell in data["cells"] if not cell["is_revealed_initially"]]
+        assert [step["coord"] for step in report["steps"]] != hidden
+        assert backend.auto_solve_step().coord == report["steps"][0]["coord"]
+    assert len(openings) == 2
