@@ -7,7 +7,7 @@ from pathlib import Path
 from src.engine.board import Board
 from src.engine.game_engine import GameEngine
 from src.gui.core.models import CellView, ClueView, HintResult, PublicState, StepResult, Verdict, VerdictResult
-from src.logic.coords import resolve_region
+from src.logic.coords import extract_clue_cells, extract_clue_region_groups, resolve_region
 
 from .logic_agent import LogicAgent
 
@@ -41,13 +41,19 @@ class AgentBackend:
             region = sorted(set(regions[0]) | set(regions[1]), key=order.__getitem__)
             return ClueView(raw["id"], owner, kind, raw["description"], region,
                             dict(params), regions)
+        elif kind == "COMPOUND":
+            regions = extract_clue_region_groups(size, raw)
+            region = extract_clue_cells(size, raw)
+            return ClueView(raw["id"], owner, kind, raw["description"], region,
+                            dict(params), regions)
         else:
             region = resolve_region(size, params, allow_empty=True)
         return ClueView(raw["id"], owner, kind, raw["description"], region,
                         dict(params), [region])
 
     def load(self, path: str | Path) -> PublicState:
-        candidate = LogicAgent(GameEngine(Board.from_json(path)))
+        board = Board.from_json(path)
+        candidate = LogicAgent(GameEngine(board), move_seed=board.move_seed)
         if not candidate.is_public_knowledge_consistent():
             raise ValueError("INCONSISTENT public knowledge")
         self.agent = candidate

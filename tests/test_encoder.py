@@ -289,6 +289,171 @@ class TestParityEncoding:
             encoder.encode_parity(["A1", "a1"], "EVEN")
 
 
+class TestCompoundEncoding:
+    """Kiểm thử mã hóa CNF cho manh mối mở rộng COMPOUND."""
+
+    def test_compound_and_fast_path_uses_zero_aux_vars_on_core_clues(self) -> None:
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        clue = {
+            "type": "COMPOUND",
+            "params": {
+                "op": "AND",
+                "clues": [
+                    {"type": "FACT", "params": {"target": "A1", "status": "CRIMINAL"}},
+                    {"type": "SAME", "params": {"targets": ["B1", "C1"]}},
+                ],
+            },
+        }
+        clauses = encoder.encode_clue(clue, [])
+        assert vm.stats()["aux_vars"] == 0
+        assert clauses == [[1], [-2, 3], [2, -3]]
+
+    def test_compound_constant_folding_with_empty_parity_and_compare(self) -> None:
+        from src.solver.dpll import DPLLSolver
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        solver = DPLLSolver()
+
+        # OR(PARITY([], ODD) [False], FACT(A1=CRIM)) -> forces A1=CRIM
+        clue_or = {
+            "type": "COMPOUND",
+            "params": {
+                "op": "OR",
+                "clues": [
+                    {"type": "PARITY", "params": {"region_type": "EXPLICIT", "region_value": [], "parity": "ODD"}},
+                    {"type": "FACT", "params": {"target": "A1", "status": "CRIMINAL"}},
+                ],
+            },
+        }
+        clauses_or = encoder.encode_clue(clue_or, [])
+        nv = vm.primary_vars + vm.stats()["aux_vars"]
+        assert solver.solve(clauses_or + [[-1]], nv).status == "UNSAT"
+        assert solver.solve(clauses_or + [[1]], nv).status == "SAT"
+
+        # NOT(PARITY([], EVEN)) -> UNSAT
+        vm.reset_auxiliary_variables()
+        clue_unsat = {
+            "type": "COMPOUND",
+            "params": {
+                "op": "NOT",
+                "clues": [
+                    {"type": "PARITY", "params": {"region_type": "EXPLICIT", "region_value": [], "parity": "EVEN"}},
+                ],
+            },
+        }
+        clauses_unsat = encoder.encode_clue(clue_unsat, [])
+        nv2 = vm.primary_vars + vm.stats()["aux_vars"]
+        assert solver.solve(clauses_unsat, nv2).status == "UNSAT"
+
+        # IMPLIES(COMPARE([], "=", []) [True], FACT(B1=INNO)) -> forces B1=INNO
+        vm.reset_auxiliary_variables()
+        clue_imp = {
+            "type": "COMPOUND",
+            "params": {
+                "op": "IMPLIES",
+                "clues": [
+                    {"type": "COMPARE_COUNT", "params": {
+                        "region_1": {"region_type": "EXPLICIT", "region_value": []},
+                        "op": "=",
+                        "region_2": {"region_type": "EXPLICIT", "region_value": []},
+                    }},
+                    {"type": "FACT", "params": {"target": "B1", "status": "INNOCENT"}},
+                ],
+            },
+        }
+        clauses_imp = encoder.encode_clue(clue_imp, [])
+        nv3 = vm.primary_vars + vm.stats()["aux_vars"]
+        assert solver.solve(clauses_imp + [[2]], nv3).status == "UNSAT"
+        assert solver.solve(clauses_imp + [[-2]], nv3).status == "SAT"
+
+        # XOR(AT_LEAST(0, [A1]) [True], FACT(C1=CRIM)) -> forces C1=INNO
+        vm.reset_auxiliary_variables()
+        clue_xor = {
+            "type": "COMPOUND",
+            "params": {
+                "op": "XOR",
+                "clues": [
+                    {"type": "AT_LEAST", "params": {"count": 0, "region_type": "EXPLICIT", "region_value": ["A1"]}},
+                    {"type": "FACT", "params": {"target": "C1", "status": "CRIMINAL"}},
+                ],
+            },
+        }
+        clauses_xor = encoder.encode_clue(clue_xor, [])
+        nv4 = vm.primary_vars + vm.stats()["aux_vars"]
+        assert solver.solve(clauses_xor + [[3]], nv4).status == "UNSAT"
+        assert solver.solve(clauses_xor + [[-3]], nv4).status == "SAT"
+
+    def test_compound_validation_rejects_invalid_ops_arity_depth_and_regions(self) -> None:
+        vm = VarManager(5)
+        encoder = CNFEncoder(vm)
+        fact_a1 = {"type": "FACT", "params": {"target": "A1", "status": "CRIMINAL"}}
+        fact_b1 = {"type": "FACT", "params": {"target": "B1", "status": "INNOCENT"}}
+
+        invalid_clues = [
+            {"type": "COMPOUND", "params": {"op": "and", "clues": [fact_a1, fact_b1]}},
+            {"type": "COMPOUND", "params": {"op": "NAND", "clues": [fact_a1, fact_b1]}},
+            {"type": "COMPOUND", "params": {"operator": "AND", "clues": [fact_a1, fact_b1]}},
+            {"type": "COMPOUND", "params": {"op": "OR", "sub_clues": [fact_a1, fact_b1]}},
+            {"type": "COMPOUND", "params": {"op": "NOT", "clues": [fact_a1, fact_b1]}},
+            {"type": "COMPOUND", "params": {"op": "IMPLIES", "clues": [fact_a1]}},
+            {"type": "COMPOUND", "params": {"op": "XOR", "clues": [fact_a1, fact_b1, fact_a1]}},
+            {"type": "COMPOUND", "params": {"op": "IFF", "clues": [fact_a1]}},
+            {"type": "COMPOUND", "params": {"op": "AND", "clues": [fact_a1]}},
+            {"type": "COMPOUND", "params": {"op": "OR", "clues": [fact_a1] * 5}},
+            # Depth 3 must be rejected
+            {
+                "type": "COMPOUND",
+                "params": {
+                    "op": "AND",
+                    "clues": [
+                        fact_a1,
+                        {
+                            "type": "COMPOUND",
+                            "params": {
+                                "op": "OR",
+                                "clues": [
+                                    fact_b1,
+                                    {"type": "COMPOUND", "params": {"op": "NOT", "clues": [fact_a1]}},
+                                ],
+                            },
+                        },
+                    ],
+                },
+            },
+            # Sub-clue region > 8 cells must be rejected
+            {
+                "type": "COMPOUND",
+                "params": {
+                    "op": "NOT",
+                    "clues": [
+                        {
+                            "type": "EXACTLY",
+                            "params": {
+                                "count": 2,
+                                "region_type": "EXPLICIT",
+                                "region_value": [f"A{i}" for i in range(1, 6)] + [f"B{i}" for i in range(1, 5)],
+                            },
+                        }
+                    ],
+                },
+            },
+            # Empty core counting sub-clue must be rejected
+            {
+                "type": "COMPOUND",
+                "params": {
+                    "op": "NOT",
+                    "clues": [
+                        {"type": "EXACTLY", "params": {"count": 0, "region_type": "EXPLICIT", "region_value": []}}
+                    ],
+                },
+            },
+        ]
+        for bad in invalid_clues:
+            with pytest.raises(ValueError):
+                encoder.encode_clue(bad, [])
+
+
 class TestCNFEncoder:
     """Kiểm thử mã hóa CNF cho 6 manh mối cốt lõi, từ khóa NO, phán đoán và helper stats."""
 
@@ -678,6 +843,29 @@ class TestDirectSemanticEvaluator:
         with pytest.raises(ValueError, match="duplicate"):
             evaluator.evaluate({"type": "PARITY", "params": {"parity": "EVEN"}}, ["A1", "A1"], assign)
 
+    def test_compound_evaluation(self, evaluator: DirectSemanticEvaluator) -> None:
+        assign = {"A1": True, "B1": False, "C1": True, "A2": False}
+        fact_a1_c = {"type": "FACT", "params": {"target": "A1", "status": "CRIMINAL"}}
+        fact_b1_c = {"type": "FACT", "params": {"target": "B1", "status": "CRIMINAL"}}
+
+        assert evaluator.evaluate({"type": "COMPOUND", "params": {"op": "AND", "clues": [fact_a1_c, fact_b1_c]}}, [], assign) is False
+        assert evaluator.evaluate({"type": "COMPOUND", "params": {"op": "OR", "clues": [fact_a1_c, fact_b1_c]}}, [], assign) is True
+        assert evaluator.evaluate({"type": "COMPOUND", "params": {"op": "NOT", "clues": [fact_b1_c]}}, [], assign) is True
+        assert evaluator.evaluate({"type": "COMPOUND", "params": {"op": "IMPLIES", "clues": [fact_a1_c, fact_b1_c]}}, [], assign) is False
+        assert evaluator.evaluate({"type": "COMPOUND", "params": {"op": "IMPLIES", "clues": [fact_b1_c, fact_a1_c]}}, [], assign) is True
+        assert evaluator.evaluate({"type": "COMPOUND", "params": {"op": "XOR", "clues": [fact_a1_c, fact_b1_c]}}, [], assign) is True
+        assert evaluator.evaluate({"type": "COMPOUND", "params": {"op": "IFF", "clues": [fact_a1_c, fact_b1_c]}}, [], assign) is False
+
+        with pytest.raises(ValueError, match="maximum is 8"):
+            coords_9 = [f"A{i}" for i in range(1, 6)] + [f"B{i}" for i in range(1, 5)]
+            evaluator.evaluate(
+                {"type": "COMPOUND", "params": {"op": "NOT", "clues": [
+                    {"type": "EXACTLY", "params": {"count": 1, "region_type": "EXPLICIT", "region_value": coords_9}}
+                ]}},
+                [],
+                {c: False for c in coords_9},
+            )
+
         # 7. EXACTLY fallback must NOT enforce 8-cell extension cap on core clues
         assign_4x4 = {f"{col}{row}": False for row in range(1, 5) for col in "ABCD"}
         coords_9 = [f"{col}{row}" for row in range(1, 4) for col in "ABC"]
@@ -906,5 +1094,90 @@ class TestCrossValidationExtensions:
             assumptions = [[vm.get_var(c) if assign[c] else -vm.get_var(c)] for c in all_cells]
             result = solver.solve(clauses + assumptions, total_vars)
             assert (result.status == "SAT") == expected, f"Mismatch on {assign} for op '{op}'"
+
+    @pytest.mark.parametrize("op", ["AND", "OR", "XOR", "IMPLIES", "IFF"])
+    def test_compound_binary_exhaustive_truth_table(self, op: str) -> None:
+        from src.solver.dpll import DPLLSolver
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        evaluator = DirectSemanticEvaluator()
+        solver = DPLLSolver()
+
+        sub_left = {
+            "type": "EXACTLY",
+            "params": {"count": 1, "region_type": "EXPLICIT", "region_value": ["A1", "B1"]},
+        }
+        sub_right = {
+            "type": "PARITY",
+            "params": {"region_type": "EXPLICIT", "region_value": ["B1", "C1"], "parity": "ODD"},
+        }
+        clue = {"type": "COMPOUND", "params": {"op": op, "clues": [sub_left, sub_right]}}
+        clauses = encoder.encode_clue(clue, [])
+        total_vars = vm.primary_vars + vm.stats()["aux_vars"]
+        cells = ["A1", "B1", "C1"]
+
+        for bits in itertools.product([False, True], repeat=len(cells)):
+            assign = dict(zip(cells, bits))
+            expected = evaluator.evaluate(clue, [], assign)
+            assumptions = [[vm.get_var(c) if assign[c] else -vm.get_var(c)] for c in cells]
+            result = solver.solve(clauses + assumptions, total_vars)
+            assert (result.status == "SAT") == expected, f"Mismatch on {assign} for op '{op}'"
+
+    def test_compound_nested_and_nary_exhaustive_truth_table(self) -> None:
+        from src.solver.dpll import DPLLSolver
+        vm = VarManager(3)
+        encoder = CNFEncoder(vm)
+        evaluator = DirectSemanticEvaluator()
+        solver = DPLLSolver()
+
+        clue = {
+            "type": "COMPOUND",
+            "params": {
+                "op": "OR",
+                "clues": [
+                    {
+                        "type": "COMPOUND",
+                        "params": {
+                            "op": "NOT",
+                            "clues": [{"type": "SAME", "params": {"targets": ["A1", "B1"]}}],
+                        },
+                    },
+                    {
+                        "type": "COMPARE_COUNT",
+                        "params": {
+                            "region_1": {"region_type": "EXPLICIT", "region_value": ["B1", "C1"]},
+                            "op": "=",
+                            "region_2": {"region_type": "EXPLICIT", "region_value": ["A2"]},
+                        },
+                    },
+                    {"type": "AT_LEAST", "params": {"count": 1, "region_type": "EXPLICIT", "region_value": ["A1", "A2"]}},
+                ],
+            },
+        }
+        clauses = encoder.encode_clue(clue, [])
+        total_vars = vm.primary_vars + vm.stats()["aux_vars"]
+        cells = ["A1", "B1", "C1", "A2"]
+
+        for bits in itertools.product([False, True], repeat=len(cells)):
+            assign = dict(zip(cells, bits))
+            expected = evaluator.evaluate(clue, [], assign)
+            assumptions = [[vm.get_var(c) if assign[c] else -vm.get_var(c)] for c in cells]
+            result = solver.solve(clauses + assumptions, total_vars)
+            assert (result.status == "SAT") == expected, f"Mismatch on nested COMPOUND for {assign}"
+
+
+def test_extract_clue_cells_validation_edge_cases() -> None:
+    from src.logic.coords import extract_clue_cells
+
+    for bad_clue in [
+        {"type": "SAME", "params": {"targets": ["A1", "A1"]}},
+        {"type": "DIFFERENT", "params": {"targets": ["B2", "b2"]}},
+        {"type": "EXACTLY", "params": {"count": 1, "targets": "A1"}},
+        {"type": "AT_LEAST", "params": {"count": 1, "targets": ["A1", "A1"]}},
+        {"type": "AT_MOST", "params": {"count": 0, "targets": []}},
+    ]:
+        with pytest.raises(ValueError):
+            extract_clue_cells(3, bad_clue)
+
 
 

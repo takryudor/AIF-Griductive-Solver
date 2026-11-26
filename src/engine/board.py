@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from src.logic.coords import resolve_region
+from src.logic.coords import resolve_region, validate_compound_params
 
 
 def resolve_region_cells(
@@ -49,11 +49,13 @@ class Cell:
 class Board:
     """Đại diện cho lưới bàn cờ Griductive NxN."""
 
+    supported_sizes = (3, 4, 5)
+
     def __init__(self, puzzle_data: dict[str, Any]) -> None:
         if not isinstance(puzzle_data, dict):
             raise TypeError("Puzzle must be an object")
         size = puzzle_data.get("size")
-        if type(size) is not int or size not in (3, 4, 5):
+        if type(size) is not int or size not in self.supported_sizes:
             raise ValueError("Board size must be 3, 4, or 5")
         if not isinstance(puzzle_data.get("puzzle_id"), str) or not puzzle_data["puzzle_id"]:
             raise ValueError("Puzzle must have a nonempty puzzle_id")
@@ -61,6 +63,8 @@ class Board:
         if not isinstance(raw_cells, list) or len(raw_cells) != size * size:
             raise ValueError("Puzzle must contain exactly size squared cells")
 
+        seed = puzzle_data.get("seed")
+        self.move_seed = seed if type(seed) is int else None
         self.size = size
         self.puzzle_id = puzzle_data["puzzle_id"]
         expected = self.get_all_coords()
@@ -92,37 +96,72 @@ class Board:
             raise ValueError("Puzzle must reveal at least one card initially")
 
         for cell in self._cells.values():
-            clue = cell.clue
-            kind, params = clue.get("type"), clue["params"]
+            self._validate_clue(cell.clue, cell.coord, is_subclue=False, depth=0)
+
+    def _validate_clue(
+        self,
+        clue: Any,
+        owner_coord: str,
+        *,
+        is_subclue: bool = False,
+        depth: int = 0,
+    ) -> None:
+        if not isinstance(clue, dict) or not isinstance(clue.get("params"), dict):
+            raise TypeError(f"Invalid clue at {owner_coord}")
+        kind, params = clue.get("type"), clue["params"]
+        if not is_subclue:
             if not isinstance(clue.get("id"), str) or not clue["id"]:
-                raise ValueError(f"Invalid clue id at {cell.coord}")
+                raise ValueError(f"Invalid clue id at {owner_coord}")
             if not isinstance(clue.get("description"), str) or not clue["description"]:
-                raise ValueError(f"Invalid clue description at {cell.coord}")
-            if kind == "FACT":
-                if not isinstance(params.get("target"), str) or params["target"] not in self._cells or params.get("status") not in ("CRIMINAL", "INNOCENT"):
-                    raise ValueError(f"Invalid FACT at {cell.coord}")
-            elif kind in ("SAME", "DIFFERENT"):
-                targets = params.get("targets")
-                if not isinstance(targets, list) or len(targets) != 2 or targets[0] == targets[1] or any(not isinstance(t, str) or t not in self._cells for t in targets):
-                    raise ValueError(f"Invalid {kind} at {cell.coord}")
-            elif kind in ("EXACTLY", "AT_LEAST", "AT_MOST"):
-                region = self.get_region_cells(params)
-                count = params.get("count")
-                if type(count) is not int or not 0 <= count <= len(region):
-                    raise ValueError(f"Invalid count at {cell.coord}")
-            elif kind == "PARITY":
-                if params.get("parity") not in ("EVEN", "ODD") or "count" in params or "k" in params:
-                    raise ValueError(f"Invalid PARITY clue at {cell.coord}")
-                region = resolve_region(self.size, params, allow_empty=True, max_cells=8)
-            elif kind == "COMPARE_COUNT":
-                if params.get("op") not in ("<", ">", "="):
-                    raise ValueError(f"Invalid COMPARE_COUNT operator at {cell.coord}")
-                if any(key in params for key in ("region1", "left", "right", "operator")):
-                    raise ValueError(f"Invalid COMPARE_COUNT fields at {cell.coord}")
-                for key in ("region_1", "region_2"):
-                    region = resolve_region(self.size, params.get(key), allow_empty=True, max_cells=8)
-            else:
-                raise ValueError(f"Unsupported clue type at {cell.coord}: {kind}")
+                raise ValueError(f"Invalid clue description at {owner_coord}")
+        else:
+            if "id" in clue and (not isinstance(clue["id"], str) or not clue["id"]):
+                raise ValueError(f"Invalid sub-clue id at {owner_coord}")
+            if "description" in clue and (not isinstance(clue["description"], str) or not clue["description"]):
+                raise ValueError(f"Invalid sub-clue description at {owner_coord}")
+
+        if kind == "FACT":
+            if (
+                not isinstance(params.get("target"), str)
+                or params["target"] not in self._cells
+                or params.get("status") not in ("CRIMINAL", "INNOCENT")
+            ):
+                raise ValueError(f"Invalid FACT at {owner_coord}")
+        elif kind in ("SAME", "DIFFERENT"):
+            targets = params.get("targets")
+            if (
+                not isinstance(targets, list)
+                or len(targets) != 2
+                or targets[0] == targets[1]
+                or any(not isinstance(t, str) or t not in self._cells for t in targets)
+            ):
+                raise ValueError(f"Invalid {kind} at {owner_coord}")
+        elif kind in ("EXACTLY", "AT_LEAST", "AT_MOST"):
+            region = (
+                resolve_region(self.size, params, allow_empty=False, max_cells=8)
+                if is_subclue
+                else self.get_region_cells(params)
+            )
+            count = params.get("count")
+            if type(count) is not int or not 0 <= count <= len(region):
+                raise ValueError(f"Invalid count at {owner_coord}")
+        elif kind == "PARITY":
+            if params.get("parity") not in ("EVEN", "ODD") or "count" in params or "k" in params:
+                raise ValueError(f"Invalid PARITY clue at {owner_coord}")
+            resolve_region(self.size, params, allow_empty=True, max_cells=8)
+        elif kind == "COMPARE_COUNT":
+            if params.get("op") not in ("<", ">", "="):
+                raise ValueError(f"Invalid COMPARE_COUNT operator at {owner_coord}")
+            if any(key in params for key in ("region1", "left", "right", "operator")):
+                raise ValueError(f"Invalid COMPARE_COUNT fields at {owner_coord}")
+            for key in ("region_1", "region_2"):
+                resolve_region(self.size, params.get(key), allow_empty=True, max_cells=8)
+        elif kind == "COMPOUND":
+            _, sub_clues = validate_compound_params(params, depth=depth)
+            for sub in sub_clues:
+                self._validate_clue(sub, owner_coord, is_subclue=True, depth=depth + 1)
+        else:
+            raise ValueError(f"Unsupported clue type at {owner_coord}: {kind}")
 
     @classmethod
     def from_json(cls, file_path: str | Path) -> Board:

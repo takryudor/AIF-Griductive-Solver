@@ -2,11 +2,11 @@
 from __future__ import annotations
 from typing import Any
 from PySide6.QtCore import Qt, QRect, Signal, QSize
-from PySide6.QtGui import QColor, QMouseEvent, QPaintEvent, QPainter, QResizeEvent
+from PySide6.QtGui import QColor, QHideEvent, QMouseEvent, QPaintEvent, QPainter, QPen, QPixmap, QResizeEvent
 from PySide6.QtWidgets import QWidget, QSizePolicy
 from src.gui.core.coords import format_coord, parse_coord
 from src.gui.core.models import ClueView, PublicState
-from src.gui.theme.theme import THEME
+from src.gui.theme.theme import FONT_SCALES, META_TEXT, SPACING, THEME, ui_font
 from .card_widget import CardWidget
 
 
@@ -22,6 +22,11 @@ class BoardWidget(QWidget):
         self.size_n = 0
         self._identity: tuple[Any, ...] | None = None
         self._grid_rect = QRect()
+        self._theme = THEME.current
+        self._backdrop: QPixmap | None = None
+        self._backdrop_key: tuple[int, int, float, str] | None = None
+        scale = FONT_SCALES.get(str(self.settings.get("font_scale", "normal")).lower(), 1.0)
+        self._label_font = ui_font("mono", round(META_TEXT * scale))
         self.setMinimumSize(0, 0)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
@@ -40,6 +45,7 @@ class BoardWidget(QWidget):
             tier = "large" if state.size <= 3 else ("medium" if state.size <= 5 else "compact")
             for cell in state.cells:
                 card = CardWidget(cell, self.faces, self.settings, tier, self)
+                card.set_interactive(state.terminal is None)
                 card.activated.connect(self.card_activated)
                 card.navigate.connect(self._navigate)
                 self.cards[cell.coord] = card
@@ -47,12 +53,18 @@ class BoardWidget(QWidget):
             self._identity = identity
             self._position_cards()
         else:
+            # Settle older effects before starting another reveal during Auto Solve.
+            if any(self.cards[cell.coord].cell.status == "hidden" and cell.status != "hidden"
+                   for cell in state.cells):
+                self.cancel_animations()
             for cell in state.cells:
-                if cell.coord in self.cards:
-                    self.cards[cell.coord].update_cell(cell)
+                card = self.cards[cell.coord]
+                card.update_cell(cell)
+                card.set_interactive(state.terminal is None)
         self.update()
 
     def _clear_cards(self) -> None:
+        self.cancel_animations()
         for card in self.cards.values():
             card.hide()
             card.activated.disconnect()
@@ -67,10 +79,10 @@ class BoardWidget(QWidget):
         if not self.size_n:
             return
         count = self.size_n
-        label = 24
-        gap = 5 if count >= 6 else 8
-        width = max(1, (self.width() - label - 10 - gap * (count - 1)) // count)
-        height = max(1, (self.height() - label - 10 - gap * (count - 1)) // count)
+        label = SPACING[4]
+        gap = SPACING[0] if count >= 5 else SPACING[1]
+        width = max(1, (self.width() - label - gap * count) // count)
+        height = max(1, (self.height() - label - gap * count) // count)
         width, height = min(270, width), min(270, height)
         if count <= 3:
             width = min(width, int(height * 1.08))
@@ -114,8 +126,19 @@ class BoardWidget(QWidget):
             self.cards[coord].shake()
 
     def apply_settings(self) -> None:
+        if self._theme is not THEME.current:
+            if hasattr(self.faces, "clear_scaled"):
+                self.faces.clear_scaled()
+            self._theme = THEME.current
+        scale = FONT_SCALES.get(str(self.settings.get("font_scale", "normal")).lower(), 1.0)
+        self._label_font = ui_font("mono", round(META_TEXT * scale))
         for card in self.cards.values():
             card.apply_settings()
+        self.update()
+
+    def cancel_animations(self) -> None:
+        for card in self.cards.values():
+            card.cancel_animations()
 
     def _navigate(self, coord: str, dx: int, dy: int) -> None:
         c_idx, r_idx = parse_coord(coord, self.size_n)
@@ -125,30 +148,66 @@ class BoardWidget(QWidget):
         if target:
             target.setFocus(Qt.FocusReason.OtherFocusReason)
 
+    def _ensure_backdrop(self) -> QPixmap:
+        w, h = max(1, self.width()), max(1, self.height())
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        key = (w, h, dpr, THEME.current.name)
+        if self._backdrop is not None and self._backdrop_key == key:
+            return self._backdrop
+        pixmap = QPixmap(round(w * dpr), round(h * dpr))
+        pixmap.setDevicePixelRatio(dpr)
+        pixmap.fill(QColor(THEME.bg) if THEME.is_dark else Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        dot = QColor(THEME.border_subtle)
+        dot.setAlphaF(0.28 if THEME.is_dark else 0.42)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(dot)
+        step = 18
+        for y in range(step // 2, h, step):
+            for x in range(step // 2, w, step):
+                painter.drawEllipse(x - 1, y - 1, 2, 2)
+        painter.end()
+        self._backdrop = pixmap
+        self._backdrop_key = key
+        return pixmap
+
     def paintEvent(self, event: QPaintEvent) -> None:
         if not self.cards:
             return
         painter = QPainter(self)
-        painter.setPen(QColor(THEME.secondary))
-        font = painter.font()
-        font.setBold(True)
-        font.setPointSizeF(8.5)
-        painter.setFont(font)
+        painter.drawPixmap(0, 0, self._ensure_backdrop())
+        tick_pen = QPen(QColor(THEME.border_subtle), 1.0)
+        text_pen = QPen(QColor(THEME.text_faint))
+        painter.setFont(self._label_font)
         for index in range(self.size_n):
             column_card = self.cards.get(f"{chr(65 + index)}1")
             row_card = self.cards.get(f"A{index + 1}")
             if column_card:
-                painter.drawText(QRect(column_card.x(), self._grid_rect.top() - 23,
-                                       column_card.width(), 20), Qt.AlignmentFlag.AlignCenter, chr(65 + index))
+                painter.setPen(text_pen)
+                painter.drawText(QRect(column_card.x(), self._grid_rect.top() - 25,
+                                       column_card.width(), 18), Qt.AlignmentFlag.AlignCenter, chr(65 + index))
+                painter.setPen(tick_pen)
+                cx = column_card.x() + column_card.width() // 2
+                painter.drawLine(cx, self._grid_rect.top() - 5, cx, self._grid_rect.top() - 1)
             if row_card:
-                painter.drawText(QRect(self._grid_rect.left() - 23, row_card.y(), 20,
+                painter.setPen(text_pen)
+                painter.drawText(QRect(self._grid_rect.left() - 26, row_card.y(), 18,
                                        row_card.height()), Qt.AlignmentFlag.AlignCenter, str(index + 1))
+                painter.setPen(tick_pen)
+                ry = row_card.y() + row_card.height() // 2
+                painter.drawLine(self._grid_rect.left() - 5, ry, self._grid_rect.left() - 1, ry)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
+        self.cancel_animations()
         self._position_cards()
         if hasattr(self.faces, "clear_scaled"):
             self.faces.clear_scaled()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        super().hideEvent(event)
+        self.cancel_animations()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:

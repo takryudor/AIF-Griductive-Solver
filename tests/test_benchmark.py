@@ -440,3 +440,13 @@ def test_reporting_csv_roundtrip_core_ext_plots_and_runner_comparison(tmp_path: 
         "--output", str(cli_compare),
     ]) == 0
     assert cli_compare.exists()
+
+
+def test_logic_agent_dlis_runner_solves_core_and_extension() -> None:
+    core_row = execute_trial(DATA / "3x3/puzzle_3x3_01.json", DATA, 1, "logic-agent-dlis")
+    assert core_row.status == "SOLVED" and core_row.runner == "logic-agent-dlis"
+    assert core_row.metrics_complete and core_row.aux_vars == 0
+
+    ext_row = execute_trial(DATA / "extensions/puzzle_ext_parity_3x3_01.json", DATA, 1, "logic-agent-dlis")
+    assert ext_row.status == "SOLVED" and ext_row.runner == "logic-agent-dlis"
+    assert ext_row.metrics_complete and (ext_row.aux_vars or 0) > 0

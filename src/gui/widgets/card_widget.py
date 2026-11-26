@@ -1,17 +1,81 @@
 """Responsive painted character cards; all actions leave through Qt signals."""
 from __future__ import annotations
+
 import math
+from functools import cache, lru_cache
 from typing import Any
+
 from PySide6.QtCore import Qt, QRectF, QVariantAnimation, Signal, QSize
-from PySide6.QtGui import QColor, QFont, QKeyEvent, QMouseEvent, QPaintEvent, QPainter, QPen
-from PySide6.QtWidgets import QWidget, QSizePolicy, QLabel
+from PySide6.QtGui import (
+    QColor, QEnterEvent, QFont, QFontMetrics, QKeyEvent, QMouseEvent, QPaintEvent,
+    QPainter, QPainterPath, QPen, QResizeEvent, QTextLayout, QTextOption,
+)
+from PySide6.QtWidgets import QWidget, QSizePolicy
+
 from src.gui.core.models import CellView
 from src.gui.core.strings import UI
-from src.gui.theme.theme import THEME
+from src.gui.theme.theme import (
+    BODY_TEXT, ENTER_EASING, FLIP_EASING, FLIP_MS, META_TEXT, MIN_TEXT,
+    NORMAL_MS, PRESS_MS, SECTION_TEXT, SPACING, THEME, motion_duration, ui_font,
+)
+from .raised_surface import RaisedSurface
+
+
+@cache
+def _card_font(role: str, size: int, bold: bool) -> QFont:
+    return ui_font(role, size, bold)
+
+
+@lru_cache(maxsize=128)
+def _badge_font(label: str, size: int, width: int) -> QFont:
+    font = _card_font("mono", size, False)
+    if QFontMetrics(font).horizontalAdvance(label) <= width:
+        return font
+    font = QFont(font)
+    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.0)
+    while QFontMetrics(font).horizontalAdvance(label) > width and font.pixelSize() > 1:
+        font.setPixelSize(font.pixelSize() - 1)
+    return font
+
+
+@cache
+def _status_icon(status: str) -> QPainterPath:
+    path = QPainterPath()
+    if status == "criminal":
+        path.moveTo(5, 0)
+        path.lineTo(10, 5)
+        path.lineTo(5, 10)
+        path.lineTo(0, 5)
+        path.closeSubpath()
+        path.moveTo(5, 2.7)
+        path.lineTo(5, 5.5)
+        path.moveTo(5, 7.3)
+        path.lineTo(5, 7.5)
+    else:
+        path.moveTo(0.5, 5)
+        path.lineTo(3.7, 8)
+        path.lineTo(9.5, 2)
+    return path
+
+
+@lru_cache(maxsize=128)
+def _dossier_corners(width: float, height: float) -> QPainterPath:
+    """Corner marks remain visible in grayscale and turn with the face."""
+    inset = 2.5
+    tick = min(6.0, (width - 2 * inset) / 4, (height - 2 * inset) / 4)
+    path = QPainterPath()
+    if tick > 0:
+        for x, dx in ((inset, tick), (width - inset, -tick)):
+            for y, dy in ((inset, tick), (height - inset, -tick)):
+                path.moveTo(x + dx, y)
+                path.lineTo(x, y)
+                path.lineTo(x, y + dy)
+    return path
 
 
 class CardWidget(QWidget):
     """Render only public cell data, including privacy-safe tooltips."""
+
     activated = Signal(str)
     navigate = Signal(str, int, int)
 
@@ -19,21 +83,24 @@ class CardWidget(QWidget):
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.cell, self.faces, self.settings, self.tier = cell, faces, settings, tier
-        self.highlighted = self.owner_marked = False
+        self.highlighted = self.owner_marked = self._hovered = False
+        self._interactive = True
         self.highlight_regions: tuple[int, ...] = ()
+        self._flip_from: CellView | None = None
         self._flip = 1.0
-        self._pulse = self._shake = 0.0
+        self._pulse = self._shake = self._press = 0.0
         self._animations: dict[str, QVariantAnimation] = {}
+        self._surface = RaisedSurface("card")
+        self._highlight_outline = RaisedSurface("card")
+        self._focus_outline = RaisedSurface("card", radius_offset=3)
+        self._comparison_outline = RaisedSurface("card", radius_offset=-SPACING[0])
+        self._hint_outline = RaisedSurface("card", radius_offset=-2)
+        self._motion_duration = motion_duration(settings, FLIP_MS)
+        self._theme = THEME.current
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.setMinimumSize(0, 0)
-        self.setAccessibleName(f"{cell.coord} {cell.name} {self._badge()}")
-        self.card_clue = QLabel(self)
-        self.card_clue.setObjectName("cardClue")
-        self.card_clue.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.card_clue.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.card_clue.setWordWrap(True)
         self.apply_settings()
         if hasattr(faces, "reloaded"):
             faces.reloaded.connect(self.update)
@@ -41,66 +108,55 @@ class CardWidget(QWidget):
     def sizeHint(self) -> QSize:
         return QSize(180, 210)
 
-    def _badge(self) -> str:
-        return {"criminal": UI.criminal_badge, "innocent": UI.innocent_badge}.get(
-            self.cell.status, UI.hidden_badge)
+    @property
+    def _visible_cell(self) -> CellView:
+        if self._flip_from is not None and self._flip < 0.5:
+            return self._flip_from
+        return self.cell
+
+    def _sync_description(self) -> None:
+        cell = self._visible_cell
+        badge = {"criminal": UI.criminal_badge, "innocent": UI.innocent_badge}.get(
+            cell.status, UI.hidden_badge)
+        self.setAccessibleName(f"{cell.coord} {cell.name} {badge}")
+        text = f"{cell.coord} · {cell.name}\n{cell.profession}\n{badge}"
+        if cell.status != "hidden" and cell.clue:
+            text += f"\n\n{cell.clue.text}"
+        self.setToolTip(text if self.settings.get("tooltips", True) else "")
 
     def apply_settings(self) -> None:
-        text = f"{self.cell.coord} · {self.cell.name}\n{self.cell.profession}\n{self._badge()}"
-        if self.cell.status != "hidden" and self.cell.clue:
-            text += f"\n\n{self.cell.clue.text}"
-        self.setToolTip(text if self.settings.get("tooltips", True) else "")
-        if self.cell.status != "hidden":
-            if self.cell.clue:
-                clue_text = self.cell.clue.text
-                display_text = clue_text if clue_text.startswith(self.cell.coord) else f"{self.cell.coord}: {clue_text}"
-                self.card_clue.setText(display_text)
-                self.card_clue.setToolTip(self.cell.clue.text if self.settings.get("tooltips", True) else "")
-            else:
-                self.card_clue.setText(self.cell.coord)
-                self.card_clue.setToolTip("")
-        else:
-            self.card_clue.setText(UI.clue_hidden)
-            self.card_clue.setToolTip(UI.clue_hidden if self.settings.get("tooltips", True) else "")
-        color = THEME.secondary_for(self.cell.status)
-        font_size = 7 if self.tier == "compact" or self.height() < 80 else (8 if self.tier == "medium" or self.height() < 130 else 9)
-        self.card_clue.setStyleSheet(f"color:{color};font-size:{font_size}px;background:transparent;border:none;")
-        self._update_clue_layout()
-        if self.settings.get("reduced_motion", False):
-            for attribute in tuple(self._animations):
-                self._stop_animation(attribute)
+        duration = motion_duration(self.settings, FLIP_MS)
+        if self._theme is not THEME.current or self._motion_duration != duration:
+            self.cancel_animations()
+            self._theme = THEME.current
+            self._motion_duration = duration
+        self._sync_description()
         self.update()
 
-    def resizeEvent(self, event: Any) -> None:
-        super().resizeEvent(event)
-        self._update_clue_layout()
-
-    def _update_clue_layout(self) -> None:
-        w, h = self.width(), self.height()
-        if w <= 0 or h <= 0:
+    def set_interactive(self, interactive: bool) -> None:
+        if self._interactive == interactive:
             return
-        if self.tier == "medium":
-            face_size = max(20, min(64, h - 59, int(w * .38)))
-            name_y = max(16, 17 + (face_size - 28) // 2)
-            clue_y = max(17 + face_size, name_y + 26) + 2
-            badge_height = 19
-        else:
-            compact = self.tier == "compact"
-            face_size = max(17, min(44 if compact else 96, h - (44 if compact else 108), w - 25))
-            name_y = (6 if compact else 12) + face_size + (1 if compact else 2)
-            clue_y = name_y + (12 if compact else 34) + 2
-            badge_height = 15 if compact else 21
-        clue_h = h - badge_height - 10 - clue_y
-        self.card_clue.setVisible(clue_h >= 10)
-        self.card_clue.setGeometry(8, clue_y, max(1, w - 16), max(1, clue_h))
+        self._interactive = interactive
+        if not interactive and self._press:
+            self._stop_animation("_press")
+            self._press = 0.0
+        clickable = self.cell.status != "hidden" or self._interactive
+        self.setCursor(Qt.CursorShape.PointingHandCursor if clickable else Qt.CursorShape.ArrowCursor)
+        self.update()
 
     def update_cell(self, cell: CellView) -> None:
-        revealed = self.cell.status == "hidden" and cell.status != "hidden"
+        if self.cell == cell:
+            return
+        previous = self.cell
+        self.cancel_animations()
         self.cell = cell
-        self.setAccessibleName(f"{cell.coord} {cell.name} {self._badge()}")
-        self.apply_settings()
-        if revealed:
-            self._animate("_flip", int(self.settings.get("animation_ms", 250)))
+        clickable = self.cell.status != "hidden" or self._interactive
+        self.setCursor(Qt.CursorShape.PointingHandCursor if clickable else Qt.CursorShape.ArrowCursor)
+        duration = motion_duration(self.settings, FLIP_MS)
+        if previous.status == "hidden" and cell.status != "hidden" and duration:
+            self._flip_from = previous
+            self._animate("_flip", duration)
+        self._sync_description()
         self.update()
 
     def set_highlighted(self, highlighted: bool, regions: tuple[int, ...] = ()) -> None:
@@ -109,169 +165,298 @@ class CardWidget(QWidget):
             self.update()
 
     def set_owner(self, owner: bool) -> None:
-        self.owner_marked = owner
-        self.update()
+        if self.owner_marked != owner:
+            self.owner_marked = owner
+            self.update()
 
     def pulse(self) -> None:
-        self._animate("_pulse", max(400, int(self.settings.get("animation_ms", 250)) * 3))
+        self._animate("_pulse", motion_duration(self.settings, NORMAL_MS))
 
     def shake(self) -> None:
-        self._animate("_shake", int(self.settings.get("animation_ms", 250)))
+        self._animate("_shake", motion_duration(self.settings, NORMAL_MS))
 
     def clear_pulse(self) -> None:
         self._stop_animation("_pulse")
 
+    def cancel_animations(self) -> None:
+        for attribute in tuple(self._animations):
+            self._stop_animation(attribute)
+        if self._press:
+            self._press = 0.0
+            self.update()
+
     def _stop_animation(self, attribute: str) -> None:
         animation = self._animations.pop(attribute, None)
-        if animation:
+        if animation is not None:
             animation.stop()
+            animation.valueChanged.disconnect()
+            animation.finished.disconnect()
             animation.deleteLater()
-        setattr(self, attribute, 1.0 if attribute == "_flip" else 0.0)
+        if attribute == "_flip":
+            self._flip = 1.0
+            self._flip_from = None
+            self._sync_description()
+        elif attribute != "_press":
+            setattr(self, attribute, 0.0)
         self.update()
 
-    def _animate(self, attribute: str, duration: int) -> None:
-        if self.settings.get("reduced_motion", False) or duration <= 0:
+    def _animate(self, attribute: str, duration: int, *, start: float = 0.0, end: float = 1.0) -> None:
+        if attribute in self._animations or not duration:
+            self._stop_animation(attribute)
+        if not duration:
+            if attribute == "_press":
+                self._animation_frame(attribute, end)
             return
-        previous = self._animations.pop(attribute, None)
-        if previous:
-            previous.stop()
-            previous.deleteLater()
         animation = QVariantAnimation(self)
         animation.setDuration(duration)
-        animation.setStartValue(0.0)
-        animation.setEndValue(1.0)
+        animation.setEasingCurve(FLIP_EASING if attribute == "_flip" else ENTER_EASING)
+        animation.setStartValue(start)
+        animation.setEndValue(end)
         animation.valueChanged.connect(lambda value: self._animation_frame(attribute, value))
-        animation.finished.connect(lambda: self._animation_done(attribute, animation))
+        animation.finished.connect(lambda: self._stop_animation(attribute))
         self._animations[attribute] = animation
+        self._animation_frame(attribute, start)
         animation.start()
 
     def _animation_frame(self, attribute: str, value: float) -> None:
+        previous = self._visible_cell
         setattr(self, attribute, value)
-        self.update()
-
-    def _animation_done(self, attribute: str, animation: QVariantAnimation) -> None:
-        setattr(self, attribute, 1.0 if attribute == "_flip" else 0.0)
-        self._animations.pop(attribute, None)
-        animation.deleteLater()
+        if previous is not self._visible_cell:
+            self._sync_description()
         self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.translate(math.sin(self._shake * math.pi * 6) * (1 - self._shake) * 5, 0)
-        painter.translate(self.width() / 2, self.height() / 2)
-        painter.scale(max(.04, abs(math.cos(self._flip * math.pi))), 1)
-        painter.translate(-self.width() / 2, -self.height() / 2)
-        background, border, _, _ = THEME.card(self.cell.status)
-        single_region = self.highlighted and not self.highlight_regions
-        width = 4 if single_region else 1.3
-        border = THEME.highlight if single_region else border
-        rect = QRectF(3, 3, self.width() - 6, self.height() - 6)
-        if single_region:
-            glow = QColor(THEME.glow)
-            glow.setAlpha(110)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(glow, 8))
-            painter.drawRoundedRect(rect, 10, 10)
-        painter.setBrush(QColor(background))
-        painter.setPen(QPen(QColor(border), width))
-        painter.drawRoundedRect(rect, 10 if self.tier != "compact" else 7, 10)
-        self._paint_content(painter)
-        self._paint_markers(painter, rect)
-        if self.highlight_regions:
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            for layer, region in enumerate(self.highlight_regions):
-                style = Qt.PenStyle.SolidLine if region == 0 else Qt.PenStyle.DashLine
-                painter.setPen(QPen(QColor(THEME.compare_colors[region]), 3, style))
-                inset = layer * 4
-                painter.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), 7, 7)
-
-    def _font(self, points: float, bold: bool = False) -> QFont:
-        font = QFont(self.font())
-        scale = {"small": .9, "large": 1.12}.get(self.settings.get("font_scale", "normal"), 1.0)
-        font.setPointSizeF(max(6.0, points * scale))
-        font.setBold(bold)
-        return font
-
-    def _text(self, painter: QPainter, text: str, rect: QRectF, points: float,
-              bold: bool = False, color: str | None = None, center: bool = True) -> None:
-        painter.setFont(self._font(points, bold))
-        painter.setPen(QColor(color if color is not None else THEME.text))
-        text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(rect.width()))
-        alignment = Qt.AlignmentFlag.AlignVCenter
-        alignment |= Qt.AlignmentFlag.AlignHCenter if center else Qt.AlignmentFlag.AlignLeft
-        painter.drawText(rect, alignment, text)
-
-    def _paint_content(self, painter: QPainter) -> None:
-        width, height = self.width(), self.height()
-        compact = self.tier == "compact"
-        if self.tier == "medium":
-            self._paint_medium(painter)
+        flip_width = abs(1.0 - 2.0 * self._flip)
+        cell = self._visible_cell
+        card_depth = THEME.geometry.card_depth
+        hidden = cell.status == "hidden"
+        raised = hidden and self._interactive and self.isEnabled() and card_depth > 0
+        dossier = hidden and THEME.surface_style == "noir"
+        short = self.height() < 92
+        top = (4 if raised else 3) if short else 6
+        bottom = 8 if raised else (3 if short else 6)
+        rect = QRectF(self.rect()).adjusted(6, top, -6, -bottom)
+        if flip_width == 0 or rect.isEmpty():
             return
-        badge_height = 15 if compact else 21
-        top = 6 if compact else 12
-        reserved = 44 if compact else 108
-        face_size = max(17, min(44 if compact else 96, height - reserved, width - 25))
-        face_x = (width - face_size) // 2
-        painter.drawPixmap(face_x, top, self.faces.pixmap(
-            self.cell.face_id, self.cell.name, face_size, self.cell.status))
-        coord_width = min(30, width * .35)
-        self._text(painter, self.cell.coord, QRectF(9, 6, coord_width, 14),
-                   7 if compact else 8.5, True, THEME.secondary_for(self.cell.status), False)
-        name_y = top + face_size + (1 if compact else 2)
-        self._text(painter, self.cell.name, QRectF(7, name_y, width - 14, 12 if compact else 18),
-                   7.3 if compact else 10.5, True)
-        if not compact:
-            self._text(painter, self.cell.profession, QRectF(8, name_y + 18, width - 16, 16),
-                       8, color=THEME.secondary_for(self.cell.status))
-        self._paint_badge(painter, badge_height)
-        if compact and self.cell.clue and self.cell.status != "hidden":
-            self._text(painter, "≡", QRectF(width - 18, 5, 12, 13), 9, True, THEME.primary)
+        pulse = math.sin(self._pulse * math.pi)
+        pulse_scale = 1.0 - 0.035 * pulse
+        shake = math.sin(self._shake * math.tau * 3) * (1 - self._shake) * 4
 
-    def _paint_medium(self, painter: QPainter) -> None:
-        width, height = self.width(), self.height()
-        face_size = max(20, min(64, height - 59, int(width * .38)))
-        painter.drawPixmap(9, 17, self.faces.pixmap(
-            self.cell.face_id, self.cell.name, face_size, self.cell.status))
-        self._text(painter, self.cell.coord, QRectF(9, 4, 30, 13), 7.3, True, THEME.secondary_for(self.cell.status), False)
-        left = face_size + 17
-        name_y = max(16, 17 + (face_size - 28) // 2)
-        self._text(painter, self.cell.name, QRectF(left, name_y, width - left - 7, 15),
-                   8.2 if height < 110 else 9.5, True, center=False)
-        self._text(painter, self.cell.profession, QRectF(left, name_y + 15, width - left - 7, 11),
-                   6.7 if height < 110 else 7.3, color=THEME.secondary_for(self.cell.status), center=False)
-        self._paint_badge(painter, 19)
+        painter = QPainter(self)
+        painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        center = rect.center()
+        painter.translate(center.x() + shake, center.y())
+        painter.scale(flip_width * pulse_scale, pulse_scale)
+        painter.translate(-center)
 
-    def _paint_badge(self, painter: QPainter, height: int) -> None:
-        _, _, background, foreground = THEME.card(self.cell.status)
-        if self.cell.status == "hidden":
-            background, foreground = THEME.hidden, THEME.secondary_for(self.cell.status)
-        margin = 6 if self.tier == "compact" else 10
-        rect = QRectF(margin, self.height() - height - 7, self.width() - margin * 2, height)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(background))
-        painter.drawRoundedRect(rect, 4, 4)
-        size = 6.1 if self.tier == "compact" else (7 if self.width() < 115 else 8)
-        self._text(painter, self._badge(), rect.adjusted(1, 0, -1, 0), size, True, foreground)
+        depth = 0.0
+        if raised:
+            lift = -1 if self._hovered else 0
+            offset = lift + (card_depth - 1 - lift) * self._press
+            # The base settles as the hidden side turns edge-on, before swapping faces.
+            taper = flip_width ** 2 * (3 - 2 * flip_width)
+            rect.translate(0, offset * taper)
+            depth = (card_depth - offset) * taper
+        background, border, _, foreground = THEME.card(cell.status)
+        if dossier and self.isEnabled():
+            if self._press:
+                background = THEME.hidden_pressed
+            if self._hovered and self._interactive:
+                border = THEME.focus
+        self._surface.paint(painter, rect, depth=depth, fill=background,
+                            edge=THEME.card_hidden_edge, border=border)
+        if dossier:
+            self._paint_dossier_corners(painter, rect)
+        self._paint_content(painter, rect, cell, foreground)
+        self._paint_markers(painter, rect, pulse, depth)
 
-    def _paint_markers(self, painter: QPainter, rect: QRectF) -> None:
+    def _paint_dossier_corners(self, painter: QPainter, rect: QRectF) -> None:
+        painter.save()
+        painter.translate(rect.topLeft())
+        painter.strokePath(_dossier_corners(rect.width(), rect.height()), QPen(QColor(THEME.hidden_border), 1))
+        painter.restore()
+
+    def _font(self, role: str, size: int, bold: bool = False) -> QFont:
+        scale = {"small": .9, "large": 1.12}.get(self.settings.get("font_scale", "normal"), 1.0)
+        return _card_font(role, round(size * scale), bold)
+
+    def _text(self, painter: QPainter, content: str, rect: QRectF, font: QFont,
+              color: str, align: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignHCenter) -> None:
+        if rect.isEmpty():
+            return
+        painter.setFont(font)
+        painter.setPen(QColor(color))
+        text = QFontMetrics(font).elidedText(content, Qt.TextElideMode.ElideRight, int(rect.width()))
+        painter.drawText(rect, align | Qt.AlignmentFlag.AlignVCenter, text)
+
+    def _paint_content(self, painter: QPainter, rect: QRectF, cell: CellView, foreground: str) -> None:
+        gap, padding = SPACING[:2]
+        short = self.height() < 92
+        compact = self.tier == "compact" or rect.width() < 112 or rect.height() < 110
+        hidden = cell.status == "hidden"
+        inset = gap if compact else padding
+        bounds = rect.adjusted(inset, inset, -inset, -inset)
+        if bounds.isEmpty():
+            return
+        painter.save()
+        painter.setClipRect(bounds)
+        mono = self._font("mono", MIN_TEXT if compact else META_TEXT)
+        name_size = META_TEXT if short else (BODY_TEXT if compact or not hidden else SECTION_TEXT)
+        name_font = self._font("sans", name_size, bold=True)
+        row_padding = 0 if short else 1
+        meta_height = QFontMetrics(mono).height() + row_padding
+        name_height = QFontMetrics(name_font).height() + row_padding
+        meta = THEME.text_faint if hidden else foreground
+        coord = QRectF(bounds.left(), bounds.top(), bounds.width(), meta_height)
+        self._text(painter, cell.coord, coord, mono, meta, Qt.AlignmentFlag.AlignLeft)
+        if hidden:
+            name_top = bounds.bottom() - name_height - meta_height
+            # On short cards the top-left coordinate leaves space beside it for the portrait.
+            face_top = bounds.top() if short else coord.bottom() + gap
+            face_size = int(min(100, bounds.width() * .66, name_top - face_top - gap))
+            if face_size > 0:
+                x = bounds.center().x() - face_size / 2
+                y = face_top + (name_top - gap - face_top - face_size) / 2
+                painter.drawPixmap(round(x), round(y), self.faces.pixmap(
+                    cell.face_id, cell.name, face_size, cell.status))
+            name = QRectF(bounds.left(), name_top, bounds.width(), name_height)
+            self._paint_identity(painter, cell, name, name_font, mono, meta_height, THEME.text, meta)
+        else:
+            label_left = coord.left() + QFontMetrics(mono).horizontalAdvance(cell.coord) + gap
+            label = QRectF(label_left, coord.top(), coord.right() - label_left, meta_height)
+            self._paint_status(painter, cell.status, label, mono.pixelSize(), meta)
+
+            row_gap = 1 if short else gap
+            header_top = coord.bottom() + row_gap
+            face_size = int(min(58, bounds.width() * .25, bounds.height() * .29))
+            header_height = max(face_size, name_height + meta_height)
+            if face_size > 0:
+                painter.drawPixmap(round(bounds.left()), round(header_top + (header_height - face_size) / 2),
+                                   self.faces.pixmap(cell.face_id, cell.name, face_size, cell.status))
+            name_left = bounds.left() + face_size + gap
+            name_top = header_top + (header_height - name_height - meta_height) / 2
+            name = QRectF(name_left, name_top, bounds.right() - name_left, name_height)
+            self._paint_identity(painter, cell, name, name_font, mono, meta_height, foreground, meta,
+                                 Qt.AlignmentFlag.AlignLeft)
+            clue_top = header_top + header_height + row_gap
+            clue_bounds = QRectF(bounds.left(), clue_top, bounds.width(), bounds.bottom() - clue_top)
+            if cell.clue:
+                self._paint_clue(painter, cell.clue.text, clue_bounds, foreground, compact)
+        painter.restore()
+
+    def _paint_status(self, painter: QPainter, status: str, rect: QRectF, font_size: int, color: str) -> None:
+        icon_size = 10
+        gap = SPACING[0]
+        text_width = int(rect.width()) - icon_size - gap - 1
+        if text_width <= 0:
+            return
+        label = status.upper()
+        font = _badge_font(label, font_size, text_width)
+        left = rect.right() - QFontMetrics(font).horizontalAdvance(label)
+        painter.setFont(font)
+        painter.setPen(QColor(color))
+        painter.drawText(rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, label)
+
+        painter.save()
+        painter.translate(left - gap - icon_size, rect.center().y() - icon_size / 2)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(color), 1.25, Qt.PenStyle.SolidLine,
+                           Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.drawPath(_status_icon(status))
+        painter.restore()
+
+    def _paint_identity(self, painter: QPainter, cell: CellView, name: QRectF, name_font: QFont,
+                        mono: QFont, meta_height: int, color: str, meta: str,
+                        align: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignHCenter) -> None:
+        occupation = QRectF(name.left(), name.bottom(), name.width(), meta_height)
+        self._text(painter, cell.name, name, name_font, color, align)
+        self._text(painter, cell.profession.upper(), occupation, mono, meta, align)
+
+    def _paint_clue(self, painter: QPainter, text: str, rect: QRectF, color: str, compact: bool) -> None:
+        font = self._font("sans", MIN_TEXT if compact else BODY_TEXT)
+        line_height = QFontMetrics(font).height()
+        if rect.height() < line_height:
+            font = _card_font("sans", MIN_TEXT, False)
+            line_height = QFontMetrics(font).height()
+        line_count = int(rect.height() // line_height)
+        if not text or line_count < 1 or rect.width() <= 0:
+            return
+
+        text = " ".join(text.split())
+        layout = QTextLayout(text, font)
+        option = QTextOption()
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        layout.setTextOption(option)
+        layout.beginLayout()
+        lines = []
+        for index in range(line_count):
+            line = layout.createLine()
+            if not line.isValid():
+                break
+            line.setLineWidth(rect.width())
+            start = line.textStart()
+            if index == line_count - 1:
+                lines.append(text[start:])
+            else:
+                lines.append(text[start:start + line.textLength()].strip())
+        layout.endLayout()
+
+        y = rect.center().y() - len(lines) * line_height / 2
+        for line in lines:
+            self._text(painter, line, QRectF(rect.left(), y, rect.width(), line_height), font, color)
+            y += line_height
+
+    def _paint_markers(self, painter: QPainter, rect: QRectF, pulse: float, depth: float = 0.0) -> None:
+        gap = SPACING[0]
+        if self.highlighted and not self.highlight_regions:
+            self._highlight_outline.paint(painter, rect, border=THEME.highlight, border_width=2)
+        for layer, region in enumerate(self.highlight_regions):
+            style = Qt.PenStyle.SolidLine if region == 0 else Qt.PenStyle.DashLine
+            inset = layer * gap
+            bounds = rect.adjusted(inset, inset, -inset, -inset)
+            surface = self._comparison_outline if layer else self._highlight_outline
+            surface.paint(painter, bounds, border=THEME.compare_colors[region],
+                          border_width=2, border_style=style)
+        if pulse > 0.1:
+            inset = 2 + gap * len(self.highlight_regions)
+            bounds = rect.adjusted(inset, inset, -inset, -inset)
+            self._hint_outline.paint(painter, bounds, border=THEME.hint, border_width=2)
+        if self.hasFocus():
+            bounds = rect.adjusted(-3, -3, 3, depth + 3)
+            self._focus_outline.paint(painter, bounds, border=THEME.focus, border_width=1.5)
         if self.owner_marked:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(THEME.owner))
-            painter.drawEllipse(QRectF(self.width() - 15, self.height() - 15, 8, 8))
-        if self.hasFocus():
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(THEME.focus), 2, Qt.PenStyle.DashLine))
-            painter.drawRoundedRect(rect.adjusted(4, 4, -4, -4), 7, 7)
-        if self._pulse:
-            color = QColor(THEME.hint)
-            color.setAlphaF(max(0.0, math.sin(self._pulse * math.pi)))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(color, 4))
-            painter.drawRoundedRect(rect.adjusted(2, 2, -2, -2), 9, 9)
+            painter.drawEllipse(QRectF(rect.right() - 2.5, rect.bottom() - THEME.geometry.card_radius - 5, 5, 5))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self.cancel_animations()
+
+    def enterEvent(self, event: QEnterEvent) -> None:
+        super().enterEvent(event)
+        self._hovered = True
+        self.update()
+
+    def leaveEvent(self, event: Any) -> None:
+        super().leaveEvent(event)
+        self._hovered = False
+        self.update()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self.cell.status == "hidden" and self._interactive:
+            self._animate("_press", motion_duration(self.settings, PRESS_MS), start=self._press)
+            event.accept()
+        else:
+            super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and (self._press or "_press" in self._animations):
+            self._animate("_press", motion_duration(self.settings, PRESS_MS), start=self._press, end=0.0)
         if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            if self.cell.status == "hidden" and not self._interactive:
+                event.accept()
+                return
             self.setFocus(Qt.FocusReason.MouseFocusReason)
             self.activated.emit(self.cell.coord)
             event.accept()

@@ -4,11 +4,14 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from src.logic.coords import extract_clue_cells
 
 from ..core.coords import all_cells, col_cells, neighbors, row_cells
 from ..core.models import CellView, ClueView, Verdict
-from ..mock.puzzle_factory import MockPuzzle
+if TYPE_CHECKING:
+    from ..mock.puzzle_factory import MockPuzzle
 from ..mock.roster import ROSTER
 
 
@@ -68,7 +71,7 @@ def _region(params: dict[str, Any], size: int, valid: set[str]) -> tuple[list[st
     return region, names[kind]
 
 
-def _clue(raw: Any, owner: str, size: int, valid: set[str]) -> ClueView:
+def parse_clue(raw: Any, owner: str, size: int, valid: set[str]) -> ClueView:
     data = _object(raw, f"Clue for {owner}")
     clue_id = _text(data.get("id"), "Clue id")
     kind = _text(data.get("type"), "Clue type").upper()
@@ -79,6 +82,8 @@ def _clue(raw: Any, owner: str, size: int, valid: set[str]) -> ClueView:
         target = _coord(params.get("target") or params.get("coord"), valid)
         params.update(coord=target, verdict=_verdict(params.get("status") or params.get("verdict")), region_kind="list")
         region = [target]
+    elif kind == "COMPOUND":
+        region = extract_clue_cells(size, data)
     elif kind in ("SAME", "DIFFERENT"):
         region = [_coord(item, valid) for item in _array(params.get("targets"), "Clue targets")]
         if len(region) != 2 or len(set(region)) != 2:
@@ -98,6 +103,8 @@ def _clue(raw: Any, owner: str, size: int, valid: set[str]) -> ClueView:
 
 
 def _parse_document(document: Any) -> MockPuzzle:
+    from ..mock.puzzle_factory import MockPuzzle
+
     data = _object(document, "Puzzle JSON")
     name = _text(data.get("puzzle_id") or data.get("name"), "Puzzle id")
     size = data.get("size")
@@ -119,7 +126,7 @@ def _parse_document(document: Any) -> MockPuzzle:
         revealed = cell.get("is_revealed_initially")
         if not isinstance(revealed, bool):
             raise ValueError(f"Cell {coord}: is_revealed_initially must be a boolean.")
-        clue = _clue(cell.get("clue"), coord, size, valid)
+        clue = parse_clue(cell.get("clue"), coord, size, valid)
         if clue.id in clues:
             raise ValueError(f"Duplicate clue id {clue.id!r}.")
         face = cell.get("face") or cell.get("face_id") or ROSTER[coords.index(coord)].face_id

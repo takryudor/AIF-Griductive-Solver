@@ -111,3 +111,10 @@ python -m pytest tests/test_benchmark.py -q
 ```
 
 Test bao phủ toàn bộ core dataset, edge cases, unsupported extensions, tổng metrics SAT/UNSAT, checkpoint I/O, manh mối cuối mâu thuẫn, hard timeout và tiếp tục batch, reset giữa các lần lặp, xuất CSV/Markdown, biểu đồ headless và dữ liệu rỗng. Các test dùng adapter timeout giả lập riêng, không sửa solver/engine của thành viên khác.
+
+## Đánh giá độ khó & Sinh bộ dữ liệu (`difficulty.py`, `puzzle_generator.py`)
+
+Cả hai module dùng **100% Python thuần + `CNFEncoder`, `DPLLSolver`, `Board`, `GameEngine`, `LogicAgent` của chính đồ án** (tuyệt đối không dùng bộ giải SAT/CP bên ngoài như `ortools`, `pysat`, `z3`):
+
+- `python -m src.experiments.difficulty --dataset data/puzzles --output reports/benchmark/difficulty_report.md`: chấm điểm độ khó `0–100` (`Easy`/`Medium`/`Hard`/`Expert`), tỷ lệ bước ghép đa manh mối (`multi_clue_ratio`), bước phi-Unit-Propagation (`non_up_ratio`), số đợt mở thẻ song song (`waves`) và đối chiếu `default` vs `dlis`.
+- `python -m src.experiments.puzzle_generator`: sinh câu đố theo quy trình 5 pha cho bài toán mở thẻ tăng dần (tạo ground truth $\to$ sinh kho manh mối $\to$ chọn chuỗi manh mối bằng phân rã biên chính xác ép `multi-clue` & `non-UP` + đóng nghiệm duy nhất toàn cục $\to$ chấm điểm độ khó $\to$ kiểm định vết gợi ý).

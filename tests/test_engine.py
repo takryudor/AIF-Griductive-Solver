@@ -110,6 +110,46 @@ def test_solved_after_all_cards_revealed() -> None:
     assert not engine.is_solved()
 
 
+def test_board_validates_and_rejects_compound_clues() -> None:
+    data = json.loads(PUZZLE.read_text(encoding="utf-8"))
+    # Valid nested depth-2 COMPOUND
+    data_ok = json.loads(json.dumps(data))
+    data_ok["cells"][0]["clue"] = {
+        "id": "clue_A1",
+        "type": "COMPOUND",
+        "params": {
+            "op": "IMPLIES",
+            "clues": [
+                {"type": "FACT", "params": {"target": "A1", "status": "INNOCENT"}},
+                {"type": "COMPOUND", "params": {"op": "NOT", "clues": [{"type": "SAME", "params": {"targets": ["A1", "B1"]}}]}},
+            ],
+        },
+        "description": "Nested compound clue.",
+    }
+    loaded = Board(data_ok)
+    assert loaded._cells["A1"].clue["type"] == "COMPOUND"
+
+    # Reject invalid op, arity, depth > 2, and > 8-cell sub-clue region
+    for bad_params in [
+        {"op": "implies", "clues": [{"type": "FACT", "params": {"target": "A1", "status": "INNOCENT"}}, {"type": "FACT", "params": {"target": "B1", "status": "CRIMINAL"}}]},
+        {"op": "NOT", "clues": [{"type": "FACT", "params": {"target": "A1", "status": "INNOCENT"}}, {"type": "FACT", "params": {"target": "B1", "status": "CRIMINAL"}}]},
+        {"operator": "AND", "clues": [{"type": "FACT", "params": {"target": "A1", "status": "INNOCENT"}}, {"type": "FACT", "params": {"target": "B1", "status": "CRIMINAL"}}]},
+        {"op": "AND", "clues": [
+            {"type": "FACT", "params": {"target": "A1", "status": "INNOCENT"}},
+            {"type": "COMPOUND", "params": {"op": "OR", "clues": [
+                {"type": "FACT", "params": {"target": "B1", "status": "CRIMINAL"}},
+                {"type": "COMPOUND", "params": {"op": "NOT", "clues": [{"type": "FACT", "params": {"target": "C1", "status": "CRIMINAL"}}]}},
+            ]}},
+        ]},
+        {"op": "NOT", "clues": [{"type": "EXACTLY", "params": {"count": 1, "region_type": "EXPLICIT", "region_value": [f"{c}{r}" for r in range(1, 4) for c in "ABC"]}}]},
+    ]:
+        bad_data = json.loads(json.dumps(data))
+        bad_data["cells"][0]["clue"]["type"] = "COMPOUND"
+        bad_data["cells"][0]["clue"]["params"] = bad_params
+        with pytest.raises(ValueError):
+            Board(bad_data)
+
+
 def test_load_utf8_with_and_without_bom(tmp_path: Path) -> None:
     source = PUZZLE.read_text(encoding="utf-8")
     plain = tmp_path / "plain.json"
@@ -135,3 +175,25 @@ def test_phase_one_fixtures_load_without_changing_cell_content(size: int, origin
     canonical = json.dumps(lookup, sort_keys=True, ensure_ascii=False).encode("utf-8")
     assert hashlib.sha256(canonical).hexdigest() == original_digest
     assert Board.from_json(fixture).get_all_coords() == [cell["coord"] for cell in data["cells"]]
+
+
+@pytest.mark.parametrize("bad_field", ["id", "description"])
+def test_board_rejects_none_subclue_metadata(bad_field: str) -> None:
+    data = json.loads(PUZZLE.read_text(encoding="utf-8"))
+    data["cells"][0]["clue"] = {
+        "id": "clue_A1",
+        "type": "COMPOUND",
+        "params": {
+            "op": "NOT",
+            "clues": [
+                {
+                    bad_field: None,
+                    "type": "FACT",
+                    "params": {"target": "A1", "status": "CRIMINAL"},
+                }
+            ],
+        },
+        "description": "Invalid sub-clue metadata.",
+    }
+    with pytest.raises(ValueError, match=f"sub-clue {bad_field}"):
+        Board(data)
