@@ -1,0 +1,174 @@
+{
+  "puzzle_id": "puzzle_3x3_07",
+  "size": 3,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Alice",
+      "role": "Doctor",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A1",
+        "type": "EXACTLY",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "B3",
+          "count": 4
+        },
+        "description": "Các ô láng giềng của B3 có đúng 4 Tội phạm."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Bob",
+      "role": "Lawyer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_B1",
+        "type": "AT_MOST",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "B2",
+            "A2",
+            "C2",
+            "B1",
+            "B3"
+          ],
+          "count": 3
+        },
+        "description": "Các ô B2, A2, C2, B1, B3 có nhiều nhất 3 Tội phạm."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Charlie",
+      "role": "Chef",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C1",
+        "type": "EXACTLY",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "C1",
+          "count": 2
+        },
+        "description": "Các ô láng giềng của C1 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "Diana",
+      "role": "Nurse",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A2",
+        "type": "AT_MOST",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C1",
+            "B2"
+          ],
+          "count": 1
+        },
+        "description": "Các ô C1, B2 có nhiều nhất 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Edward",
+      "role": "Teacher",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B2",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "A1",
+            "C2"
+          ]
+        },
+        "description": "A1 và C2 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Fiona",
+      "role": "Artist",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C2",
+        "type": "AT_MOST",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "B1",
+            "C1",
+            "B3",
+            "C3"
+          ],
+          "count": 2
+        },
+        "description": "Các ô B1, C1, B3, C3 có nhiều nhất 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "George",
+      "role": "Pilot",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A3",
+        "type": "AT_MOST",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "B2",
+          "count": 4
+        },
+        "description": "Các ô láng giềng của B2 có nhiều nhất 4 Tội phạm."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Hannah",
+      "role": "Writer",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B3",
+        "type": "EXACTLY",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "B1",
+          "count": 2
+        },
+        "description": "Các ô láng giềng của B1 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Ian",
+      "role": "Musician",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_C3",
+        "type": "EXACTLY",
+        "params": {
+          "region_type": "ROW",
+          "region_value": 2,
+          "count": 2
+        },
+        "description": "Hàng 2 có đúng 2 Tội phạm."
+      }
+    }
+  ]
+}

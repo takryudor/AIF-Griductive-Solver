@@ -1,5 +1,7 @@
 import pytest
 
+pytest.importorskip("PySide6")
+
 from src.gui.theme.contrast import contrast_ratio
 from src.gui.theme.theme import DARK_THEME, LIGHT_THEME
 

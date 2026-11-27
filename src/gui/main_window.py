@@ -62,7 +62,9 @@ class MainWindow(QMainWindow):
         self.pause_open = self._pending_auto = self._closing = False
         self.result_dialog: ResultDialog | None = None
         self._error_dialog: QMessageBox | None = None
+        self._shortcuts_dialog: QMessageBox | None = None
         self._settings_dialog: QDialog | None = None
+        self._load_origin: tuple[str, bool] | None = None
         self._fade: SurfaceFade | None = None
         self._notice_key: tuple | None = None
         self._modal_dialogs: set[QDialog] = set()
@@ -83,6 +85,7 @@ class MainWindow(QMainWindow):
             hints.colorSchemeChanged.connect(lambda scheme: self._apply_settings("theme", "system"))
         self._apply_settings()
         self._sync_game_pause()
+        self._sync_action_states()
         if backend is not None:
             QTimer.singleShot(0, self.controller.initialize)
         if self.settings.get("presentation_default", False):
@@ -92,6 +95,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.stack.setObjectName("central")
         self._crt_transition = CRTTransition(self.stack)
+        self._crt_transition.completed.connect(self._on_crt_completed)
         self.home = MainMenu(self.faces, settings=self.preferences)
         self.select = PuzzleSelect(self.settings)
         self.game = GamePage(self.faces, self.preferences)
@@ -336,14 +340,21 @@ class MainWindow(QMainWindow):
             self.show_page("game", starting_puzzle=True)
 
     def _state_changed(self, state: PublicState) -> None:
+        self._load_origin = None
         self.game.render_state(state)
         self.home.set_continue(state.terminal is None)
+        self._sync_action_states()
         key = (state.puzzle_name, state.size)
         if self._notice_key != key:
             notice = UI.extra_size.format(size=state.size) if state.size not in (3, 4, 5) else UI.ready
             self.statusBar().showMessage(notice, 7000)
             self._notice_key = key
-        if self._pending_auto and self.current_page == "game":
+        if self._pending_auto and self.current_page == "game" and not self._crt_transition.isVisible():
+            self._pending_auto = False
+            QTimer.singleShot(0, self.controller.toggle_auto)
+
+    def _on_crt_completed(self) -> None:
+        if self._pending_auto and self.current_page == "game" and not self.controller.busy:
             self._pending_auto = False
             QTimer.singleShot(0, self.controller.toggle_auto)
 
@@ -491,11 +502,17 @@ class MainWindow(QMainWindow):
                 )
         if not path or not self._confirm_discard():
             return
+        origin = (self.current_page, self.pause_open)
         self.pause_open = False
         self.game.hide_pause()
         self.game.board.cancel_animations()
         if self.controller.load(path):
+            self._load_origin = origin
             self.show_page("game", starting_puzzle=True)
+        elif origin[0] == "game" and origin[1]:
+            self.pause_open = True
+            self.game.show_pause()
+            self._sync_game_pause()
 
     def save_screenshot(self, path: Path | None = None) -> Path:
         if self.controller.state is None:
@@ -539,7 +556,7 @@ class MainWindow(QMainWindow):
             self.show_page("home")
 
     def _close_active_dialogs(self) -> None:
-        for attr in ("result_dialog", "_settings_dialog"):
+        for attr in ("result_dialog", "_settings_dialog", "_shortcuts_dialog"):
             dialog = getattr(self, attr, None)
             if dialog is not None:
                 dialog.close()
@@ -566,19 +583,29 @@ class MainWindow(QMainWindow):
         self._open_modal(dialog)
 
     def _show_shortcuts(self) -> None:
+        if self._shortcuts_dialog is not None:
+            self._shortcuts_dialog.close()
         box = QMessageBox(self)
         box.setWindowTitle(UI.shortcuts)
         box.setText(UI.shortcuts_text)
         box.setModal(True)
-        self._error_dialog = box
+        self._shortcuts_dialog = box
         self._open_modal(box)
 
     def _show_error(self, message: str) -> None:
         logging.getLogger(__name__).error("%s", message)
-        if self.current_page == "game" and self.controller.busy:
-            self._pending_auto = False
+        self._pending_auto = False
         self._crt_transition.finish()
-        if self.current_page == "game" and self.controller.state is None:
+        if self._load_origin is not None:
+            origin_page, origin_pause = self._load_origin
+            self._load_origin = None
+            self.pause_open = origin_pause
+            if self.current_page != origin_page:
+                self.show_page(origin_page)
+            elif origin_page == "game" and origin_pause:
+                self.game.show_pause()
+                self._sync_game_pause()
+        elif self.current_page == "game" and self.controller.state is None:
             self.show_page("home")
         box = QMessageBox(QMessageBox.Icon.Critical, UI.error, message, QMessageBox.StandardButton.Ok, self)
         box.setModal(True)
@@ -621,15 +648,25 @@ class MainWindow(QMainWindow):
             self.result_dialog = None
         if dialog is self._error_dialog:
             self._error_dialog = None
+        if dialog is self._shortcuts_dialog:
+            self._shortcuts_dialog = None
         if dialog is self._settings_dialog:
             self._settings_dialog = None
         self._sync_game_pause()
         self._show_pending_result()
 
+    def _sync_action_states(self) -> None:
+        busy = self.controller.busy
+        state = self.controller.state
+        can_play = not busy and state is not None and state.terminal is None
+        for key in ("open", "restart"):
+            self.actions[key].setEnabled(not busy)
+        for key in ("hint", "auto", "step"):
+            self.actions[key].setEnabled(can_play)
+
     def _busy_changed(self, busy: bool) -> None:
         self.game.set_busy(busy)
-        for key in ("open", "restart", "hint", "auto", "step"):
-            self.actions[key].setEnabled(not busy)
+        self._sync_action_states()
         if busy:
             self._busy_delay.start()
         else:
@@ -675,8 +712,6 @@ class MainWindow(QMainWindow):
         if restyle or motion_changed:
             self._stop_fade()
             self.game.board.cancel_animations()
-            if self.result_dialog is not None:
-                self.result_dialog.apply_settings()
 
         theme_changed = restyle and self._resolve_theme() is not THEME.current
         if restyle:
@@ -685,6 +720,11 @@ class MainWindow(QMainWindow):
             for page in self.pages.values():
                 if isinstance(page, MenuPage):
                     page.sync_retro()
+
+        if restyle or motion_changed:
+            for dialog in list(self._modal_dialogs):
+                if hasattr(dialog, "apply_settings"):
+                    dialog.apply_settings()
 
         if restyle or motion_changed or key == "tooltips":
             self.game.apply_settings(preserve_popover=theme_changed or key == "theme")

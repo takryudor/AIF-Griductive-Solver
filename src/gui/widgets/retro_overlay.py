@@ -58,6 +58,7 @@ class RetroOverlay(QWidget):
         self._font = ui_font("mono", META_TEXT)
         self._line_height = QFontMetrics(self._font).height()
         self._vignette = QPixmap()
+        self._vignette_key: tuple[int, int, float, str] | None = None
         self._grain = ()
         self._frame = self._elapsed_ms = 0
         self.capture_suppressed = False
@@ -159,13 +160,22 @@ class RetroOverlay(QWidget):
             self.tracking_changed.emit(tracking)
 
     def _rebuild_vignette(self) -> None:
-        if self._vignette.size() == self.size():
+        if self.size().isEmpty():
+            self._vignette = QPixmap()
+            self._vignette_key = None
             return
-        self._vignette = QPixmap(self.size())
-        if self._vignette.isNull():
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        key = (self.width(), self.height(), dpr, THEME.bg)
+        if not self._vignette.isNull() and self._vignette_key == key:
             return
-        self._vignette.fill(QColor(THEME.bg))
-        painter = QPainter(self._vignette)
+        pixmap = QPixmap(round(self.width() * dpr), round(self.height() * dpr))
+        if pixmap.isNull():
+            self._vignette = pixmap
+            self._vignette_key = None
+            return
+        pixmap.setDevicePixelRatio(dpr)
+        pixmap.fill(QColor(THEME.bg))
+        painter = QPainter(pixmap)
         painter.scale(self.width(), self.height())
         gradient = QRadialGradient(QPointF(0.5, 0.5), 0.71)
         gradient.setColorAt(0.50, Qt.GlobalColor.transparent)
@@ -175,9 +185,15 @@ class RetroOverlay(QWidget):
         painter.fillRect(0, 0, 1, 1, gradient)
         painter.resetTransform()
         painter.end()
+        self._vignette = pixmap
+        self._vignette_key = key
 
-    def paint_backdrop(self, painter: QPainter) -> None:
+    def paint_backdrop(self, painter: QPainter) -> bool:
+        self._rebuild_vignette()
+        if self._vignette.isNull():
+            return False
         painter.drawPixmap(0, 0, self._vignette)
+        return True
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

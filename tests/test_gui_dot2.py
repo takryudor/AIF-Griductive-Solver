@@ -71,9 +71,13 @@ def test_hidden_card_focus_ring_wraps_base_edge(app, theme):
             im = host.grab().toImage()
             edge_ys = [y for y in range(im.height()) if im.pixelColor(mid_x, y) == QColor(theme.card_hidden_edge)]
             focus_ys = [y for y in range(im.height()) if im.pixelColor(mid_x, y) == QColor(theme.focus)]
-            assert edge_ys and focus_ys
-            # Bottom of focus ring must sit at or below the bottom of the raised edge.
-            assert max(focus_ys) > max(edge_ys)
+            assert focus_ys
+            if theme.geometry.card_depth > 0:
+                assert edge_ys
+                # Bottom of focus ring must sit at or below the bottom of the raised edge.
+                assert max(focus_ys) > max(edge_ys)
+            else:
+                assert not edge_ys
     finally:
         host.close()
         set_active_theme(previous)
@@ -146,7 +150,7 @@ def test_hint_connector_is_mouse_transparent_and_clears_on_actions(app, tmp_path
     mw.resize(1280, 800)
     mw.show()
     try:
-        mw.controller.load(Path("data/puzzles/3x3/puzzle_3x3_01.json"))
+        mw.controller.load(Path(__file__).resolve().parents[1] / "data" / "puzzles" / "3x3" / "puzzle_3x3_01.json")
         mw.show_page("game")
         QTest.qWait(200)
         assert mw.game.hint_overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -214,9 +218,10 @@ def test_sample_home_hero_stays_available_but_out_of_the_title_menu(app, tmp_pat
         mw.close()
 
 
-def test_auto_solve_button_latches_pressed_and_coral_when_running(app):
+@pytest.mark.parametrize("theme", [DARK_THEME, LIGHT_THEME], ids=lambda t: t.name)
+def test_auto_solve_button_latches_pressed_and_coral_when_running(app, theme):
     previous = THEME.current
-    set_active_theme(DARK_THEME)
+    set_active_theme(theme)
     game = GamePage(FaceRepository(), {"reduced_motion": True})
     game.resize(1280, 800)
     game.show()
@@ -229,9 +234,10 @@ def test_auto_solve_button_latches_pressed_and_coral_when_running(app):
         game.toolbar.set_auto(True)
         app.processEvents()
         assert btn.isChecked()
-        assert btn._offset == 3.0
+        expected_offset = max(0.0, float(theme.geometry.button_depth - 1)) if theme.geometry.button_depth > 0 else 0.0
+        assert btn._offset == expected_offset
         fill, _, _, _ = btn._colors()
-        assert fill == DARK_THEME.accent
+        assert fill == theme.accent
     finally:
         game.close()
         set_active_theme(previous)

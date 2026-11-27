@@ -20,10 +20,11 @@ class CharacterPopover(RaisedPanel):
     _arrow_width = 8
 
     def __init__(self, cell: CellView, faces: Any, settings: Any,
-                 parent: QWidget | None = None) -> None:
+                 parent: QWidget | None = None, *, allow_verdicts: bool = True) -> None:
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.NoDropShadowWindowHint, level="dialog")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.cell, self.settings = cell, settings
+        self._allow_verdicts = allow_verdicts
         self._pending: str | None = None
         self._arrow_on_left = True
         self._arrow_y = 52
@@ -103,13 +104,14 @@ class CharacterPopover(RaisedPanel):
             layout.addWidget(support_label)
 
     def _build_actions(self, layout: QVBoxLayout) -> None:
+        can_verdict = self.cell.status == "hidden" and self._allow_verdicts
         row = QHBoxLayout()
         self.criminal_button = RaisedButton(UI.criminal, self, settings=self.settings)
         self.innocent_button = RaisedButton(UI.innocent, self, settings=self.settings)
         for verdict, button in (("criminal", self.criminal_button), ("innocent", self.innocent_button)):
             button.setMinimumHeight(42)
             button.setProperty("role", verdict)
-            button.setVisible(self.cell.status == "hidden")
+            button.setVisible(can_verdict)
             button.clicked.connect(lambda checked=False, choice=verdict: self._choose(choice))
             row.addWidget(button)
         layout.addLayout(row)
@@ -117,7 +119,7 @@ class CharacterPopover(RaisedPanel):
         cancel.setProperty("role", "secondary")
         cancel.clicked.connect(self.close)
         layout.addWidget(cancel)
-        if self.cell.status == "hidden":
+        if can_verdict:
             self.criminal_button.setFocus()
 
     def _install_shortcuts(self) -> None:
@@ -127,7 +129,7 @@ class CharacterPopover(RaisedPanel):
             shortcut.activated.connect(lambda value=verdict: self._choose(value))
 
     def _choose(self, verdict: str) -> None:
-        if self.cell.status != "hidden":
+        if self.cell.status != "hidden" or not self._allow_verdicts:
             return
         if self.settings.get("confirm_before_verdict", False) and self._pending != verdict:
             self._pending = verdict

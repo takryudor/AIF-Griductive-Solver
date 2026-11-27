@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPaintEvent, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 from src.gui.core.strings import UI
-from src.gui.theme.theme import NORMAL_MS, THEME, motion_duration, ui_font
+from src.gui.theme.theme import BODY_TEXT, FONT_SCALES, NORMAL_MS, THEME, motion_duration, ui_font
 from .raised_surface import RaisedSurface
 
 
@@ -16,8 +16,8 @@ class BusyOverlay(QWidget):
         super().__init__(parent)
         self._angle = 0
         self._surface = RaisedSurface()
-        self._label_font = ui_font()
         self.settings = settings
+        self._label_font = self._scaled_font()
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._advance)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -36,7 +36,12 @@ class BusyOverlay(QWidget):
         self._timer.stop()
         super().hideEvent(event)
 
+    def _scaled_font(self):
+        key = str(self.settings.get("font_scale", "normal")).lower() if self.settings is not None else "normal"
+        return ui_font("sans", round(BODY_TEXT * FONT_SCALES.get(key, 1.0)))
+
     def apply_settings(self) -> None:
+        self._label_font = self._scaled_font()
         self._timer.stop()
         duration = motion_duration(self.settings, NORMAL_MS)
         if self.isVisible() and duration:

@@ -14,14 +14,6 @@
 <!-- Không xóa comment này                                                  -->
 <!-- ====================================================================== -->
 
-## Cập nhật bộ puzzle — 24/11/2026
-
-- Bộ dữ liệu từ `puzzles.zip` gồm 29 puzzle JSON: 6 bài 3×3, 6 bài 4×4, 5 bài 5×5, 10 bài extensions và 2 ca biên.
-- `tests/test_puzzle_schema.py` kiểm tra cấu trúc và đáp án của các bài, kể cả manh mối con lồng trong `COMPOUND`. Oracle vét cạn kiểm định nghiệm duy nhất và khả năng giải không đoán cho extensions 3×3 và 4×4. Các bài 5×5 dùng `PARITY` hoặc `COMPARE_COUNT` được kiểm định qua pipeline thật.
-- Bốn bài có `COMPOUND` chờ `Board` và `CNFEncoder` hỗ trợ trước khi nghiệm thu qua LogicAgent hoặc GUI. Runner `logic-agent` ghi các bài này là `UNSUPPORTED`. Các kết quả heuristic và lệnh `src.experiments.difficulty` trong README đi kèm ZIP thuộc môi trường tạo dữ liệu. Module `difficulty` chưa có trên nhánh hiện tại.
-
----
-
 ## Phase 2: Bộ Puzzle 5x5 & Extensions, Xây dựng Benchmark Tự động & Khởi động Báo cáo
 
 - **Deadline:** **Thứ Bảy, 21/11/2026 — 23:59** _(CODE FREEZE TOÀN BỘ DỰ ÁN)_

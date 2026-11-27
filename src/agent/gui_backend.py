@@ -7,10 +7,9 @@ from pathlib import Path
 from src.engine.board import Board
 from src.engine.game_engine import GameEngine
 from src.gui.core.models import CellView, ClueView, HintResult, PublicState, StepResult, Verdict, VerdictResult
-from src.logic.coords import resolve_region
+from src.logic.coords import extract_clue_cells, extract_clue_region_groups, resolve_region
 
 from .logic_agent import LogicAgent
-from .compound import involved
 
 
 class AgentBackend:
@@ -43,11 +42,10 @@ class AgentBackend:
             return ClueView(raw["id"], owner, kind, raw["description"], region,
                             dict(params), regions)
         elif kind == "COMPOUND":
-            order = {f"{chr(65 + col)}{row}": (row, col)
-                     for row in range(1, size + 1) for col in range(size)}
-            region = sorted(involved(raw, size), key=order.__getitem__)
+            regions = extract_clue_region_groups(size, raw)
+            region = extract_clue_cells(size, raw)
             return ClueView(raw["id"], owner, kind, raw["description"], region,
-                            dict(params), [region])
+                            dict(params), regions)
         else:
             region = resolve_region(size, params, allow_empty=True)
         return ClueView(raw["id"], owner, kind, raw["description"], region,

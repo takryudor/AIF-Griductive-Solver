@@ -267,14 +267,8 @@ def test_logic_agent_runner_solves_core_puzzles(path: Path) -> None:
 
 
 @pytest.mark.parametrize("path", EXTENSION_PATHS, ids=lambda p: p.stem)
-def test_logic_agent_runner_reports_extension_puzzle_outcome(path: Path) -> None:
-    puzzle = json.loads(path.read_text(encoding="utf-8"))
+def test_logic_agent_runner_solves_extension_puzzles_with_aux_vars(path: Path) -> None:
     row = execute_trial(path, DATA, 1, "logic-agent")
-    if any(cell["clue"]["type"] == "COMPOUND" for cell in puzzle["cells"]):
-        assert row.status == "UNSUPPORTED", row.error
-        assert "COMPOUND" in row.error
-        assert row.sat_calls == 0 and not row.metrics_complete
-        return
     assert row.status == "SOLVED", row.error
     assert row.runner == "logic-agent" and row.metrics_complete
     assert row.primary_vars == row.size ** 2
@@ -446,3 +440,13 @@ def test_reporting_csv_roundtrip_core_ext_plots_and_runner_comparison(tmp_path: 
         "--output", str(cli_compare),
     ]) == 0
     assert cli_compare.exists()
+
+
+def test_logic_agent_dlis_runner_solves_core_and_extension() -> None:
+    core_row = execute_trial(DATA / "3x3/puzzle_3x3_01.json", DATA, 1, "logic-agent-dlis")
+    assert core_row.status == "SOLVED" and core_row.runner == "logic-agent-dlis"
+    assert core_row.metrics_complete and core_row.aux_vars == 0
+
+    ext_row = execute_trial(DATA / "extensions/puzzle_ext_parity_3x3_01.json", DATA, 1, "logic-agent-dlis")
+    assert ext_row.status == "SOLVED" and ext_row.runner == "logic-agent-dlis"
+    assert ext_row.metrics_complete and (ext_row.aux_vars or 0) > 0

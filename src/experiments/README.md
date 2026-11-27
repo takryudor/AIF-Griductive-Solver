@@ -34,7 +34,7 @@ python -m src.experiments.benchmark --runner src.experiments.runners:logic_agent
 
 Runner mặc định **`reference-core`** là vòng lặp tham chiếu tối giản chỉ hỗ trợ 6 core clues, dùng `Board`, `GameEngine`, `CNFEncoder`, `VarManager` và DPLL hiện có. Nó chỉ xây KB từ public state, kiểm tra tính nhất quán, duyệt ô chưa mở theo row-major và chứng minh bằng truy vấn phủ định UNSAT trước khi mở thẻ. KB được kiểm tra lại sau mỗi lần mở, kể cả thẻ cuối. Puzzle chứa `PARITY` hoặc `COMPARE_COUNT` được ghi `UNSUPPORTED` ở `reference-core` (không dùng GUI mock hoặc oracle vét cạn thay thế).
 
-Runner **`logic-agent`** (`src.experiments.runners:logic_agent`) bọc `GameEngine` qua proxy chỉ công khai 4 phương thức đọc/mở thẻ (`_PublicEngineProxy`) để cưỡng chế Zero-Knowledge và inject `context.solver` vào `LogicAgent` thật của TV3. Runner đo các puzzle core, extensions `PARITY` và `COMPARE_COUNT` cùng các edge case. Các puzzle chứa `COMPOUND` xuất hiện trong báo cáo với trạng thái `UNSUPPORTED`. So với `reference-core`, `logic-agent` có số lượt gọi SAT lớn hơn vì mỗi `LogicAgent.step()` thực hiện thêm truy vấn rút gọn tập manh mối hỗ trợ (`_support`) và xác minh lại trước khi mở thẻ (`_prove`). Lưu kết quả vào thư mục riêng như `reports/benchmark/logic-agent/` để giữ kết quả `reference-core` ở `reports/benchmark/`.
+Runner **`logic-agent`** (`src.experiments.runners:logic_agent`) bọc `GameEngine` qua proxy chỉ công khai 4 phương thức đọc/mở thẻ (`_PublicEngineProxy`) để cưỡng chế Zero-Knowledge, inject `context.solver` vào `LogicAgent` thật của TV3, và đo cả 13 core puzzles, 3 extension puzzles lẫn 2 edge cases. So với `reference-core`, `logic-agent` có số lượt gọi SAT lớn hơn vì mỗi `LogicAgent.step()` thực hiện thêm truy vấn rút gọn tập manh mối hỗ trợ (`_support`) và xác minh lại trước khi mở thẻ (`_prove`). Không trộn hoặc ghi đè kết quả `reference-core` ở `reports/benchmark/` khi chạy `logic-agent`; luôn xuất ra thư mục riêng như `reports/benchmark/logic-agent/`.
 
 | Status | Ý nghĩa |
 | --- | --- |
@@ -111,3 +111,10 @@ python -m pytest tests/test_benchmark.py -q
 ```
 
 Test bao phủ toàn bộ core dataset, edge cases, unsupported extensions, tổng metrics SAT/UNSAT, checkpoint I/O, manh mối cuối mâu thuẫn, hard timeout và tiếp tục batch, reset giữa các lần lặp, xuất CSV/Markdown, biểu đồ headless và dữ liệu rỗng. Các test dùng adapter timeout giả lập riêng, không sửa solver/engine của thành viên khác.
+
+## Đánh giá độ khó & Sinh bộ dữ liệu (`difficulty.py`, `puzzle_generator.py`)
+
+Cả hai module dùng **100% Python thuần + `CNFEncoder`, `DPLLSolver`, `Board`, `GameEngine`, `LogicAgent` của chính đồ án** (tuyệt đối không dùng bộ giải SAT/CP bên ngoài như `ortools`, `pysat`, `z3`):
+
+- `python -m src.experiments.difficulty --dataset data/puzzles --output reports/benchmark/difficulty_report.md`: chấm điểm độ khó `0–100` (`Easy`/`Medium`/`Hard`/`Expert`), tỷ lệ bước ghép đa manh mối (`multi_clue_ratio`), bước phi-Unit-Propagation (`non_up_ratio`), số đợt mở thẻ song song (`waves`) và đối chiếu `default` vs `dlis`.
+- `python -m src.experiments.puzzle_generator`: sinh câu đố theo quy trình 5 pha cho bài toán mở thẻ tăng dần (tạo ground truth $\to$ sinh kho manh mối $\to$ chọn chuỗi manh mối bằng phân rã biên chính xác ép `multi-clue` & `non-UP` + đóng nghiệm duy nhất toàn cục $\to$ chấm điểm độ khó $\to$ kiểm định vết gợi ý).

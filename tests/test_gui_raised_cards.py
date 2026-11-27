@@ -1,7 +1,11 @@
 """Check the painted depth and motion of the board's interactive cards."""
 from dataclasses import replace
+import os
 
 import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6")
 
 from tests.test_gui_card_animation import app, freeze_animation, hidden, make_card, palette, portraits, snapshot
 
@@ -10,7 +14,16 @@ from PySide6.QtGui import QColor, QEnterEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from src.gui.theme.theme import THEME
+from src.gui.theme.theme import THEME, set_active_theme
+
+
+@pytest.fixture(params=["Light"])
+def palette(request):
+    """Raised 3D edge tests apply to themes with card_depth > 0 (Cute/Light)."""
+    previous = THEME.current
+    set_active_theme(request.param)
+    yield
+    set_active_theme(previous)
 
 
 def surface_ink(image, color):

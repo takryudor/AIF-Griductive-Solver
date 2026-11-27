@@ -10,7 +10,9 @@ from itertools import product
 from math import isqrt
 from typing import Any, Mapping
 
-from src.agent.compound import truth
+from src.logic.semantic_evaluator import DirectSemanticEvaluator
+
+_EVALUATOR = DirectSemanticEvaluator()
 
 from ..core.coords import all_cells
 from ..core.models import ClueView
@@ -35,8 +37,12 @@ def evaluate_clue(clue: ClueView, assignment: Mapping[str, str]) -> bool:
         if any(c not in assignment for c in clue.region):
             return False
         size = max(max(ord(c[0]) - 64, int(c[1:])) for c in assignment)
-        return truth({"type": clue.type, "params": clue.params},
-                     {c: assignment[c] == "criminal" for c in clue.region}, size)
+        return _EVALUATOR.evaluate(
+            {"type": clue.type, "params": clue.params},
+            [],
+            {c: assignment[c] == "criminal" for c in clue.region},
+            board_size=size,
+        )
 
     if clue.type == "FACT":
         target = clue.params.get("coord") or (clue.region[0] if clue.region else clue.owner)
@@ -95,7 +101,12 @@ def _propagate(
                 matched = False
                 for bits in product((True, False), repeat=len(unknown)):
                     values.update(zip(unknown, bits))
-                    if truth({"type": clue.type, "params": clue.params}, values, isqrt(len(cells))):
+                    if _EVALUATOR.evaluate(
+                        {"type": clue.type, "params": clue.params},
+                        [],
+                        values,
+                        board_size=isqrt(len(cells)),
+                    ):
                         matched = True
                         for c in unknown:
                             possible[c].add(values[c])

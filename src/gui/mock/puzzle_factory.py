@@ -7,9 +7,11 @@ from random import Random
 from typing import Any
 
 from src.agent.logic_agent import LogicAgent
-from src.agent.compound import truth
 from src.engine.board import Board
 from src.engine.game_engine import GameEngine
+from src.logic.semantic_evaluator import DirectSemanticEvaluator
+
+_EVALUATOR = DirectSemanticEvaluator()
 
 from ..core.coords import all_cells, row_major_cells, validate_size
 from ..core.models import CellView, ClueView, Verdict
@@ -196,7 +198,7 @@ def _candidate(size: int, seed: int, difficulty: str) -> MockPuzzle | None:
                         seed, difficulty)
     data = puzzle.to_dict()
     raw = [cell["clue"] for cell in data["cells"]]
-    if len(set(values.values())) < 2 or not all(truth(c, values, size) for c in raw):
+    if len(set(values.values())) < 2 or not all(_EVALUATOR.evaluate(c, [], values, board_size=size) for c in raw):
         return None
     agent = LogicAgent(GameEngine(_GeneratedBoard(data)), move_seed=seed)
     report = agent.evaluate_puzzle(raw)

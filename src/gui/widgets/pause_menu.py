@@ -80,6 +80,9 @@ class PauseMenu(QWidget):
     def set_size(self, size: int) -> None:
         self.size_spin.setValue(size)
 
+    def set_terminal(self, terminal: bool) -> None:
+        self.buttons["hint"].setEnabled(not terminal)
+
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         color = QColor(THEME.scrim)

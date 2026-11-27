@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QObject, QPropertyAnimation, QRectF, Qt, QVariantAnimation
+from PySide6.QtCore import QObject, QPropertyAnimation, QRectF, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
@@ -54,6 +54,8 @@ class SurfaceFade(QObject):
 class CRTTransition(QWidget):
     """Collapse a snapshot of the previous page, then reveal the live page."""
 
+    completed = Signal()
+
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.setObjectName("crtTransition")
@@ -64,7 +66,7 @@ class CRTTransition(QWidget):
         self._animation.setStartValue(0.0)
         self._animation.setEndValue(1.0)
         self._animation.valueChanged.connect(self.update)
-        self._animation.finished.connect(self.finish)
+        self._animation.finished.connect(self._on_finished)
         self._flare = QPainterPath()
         self._flare.moveTo(-1.0, 0.0)
         for x, y in ((-.12, -.18), (0, -1), (.12, -.18), (1, 0),
@@ -80,6 +82,10 @@ class CRTTransition(QWidget):
         self.raise_()
         self._animation.setDuration(duration)
         self._animation.start()
+
+    def _on_finished(self) -> None:
+        self.finish()
+        self.completed.emit()
 
     def finish(self) -> None:
         self._animation.stop()

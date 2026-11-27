@@ -135,6 +135,7 @@ class GamePage(QWidget):
         self.clues.render_clues(state.revealed_clues)
         self.toolbar.update_state(state)
         self.paused_overlay.set_size(state.size)
+        self.paused_overlay.set_terminal(state.terminal is not None)
         if self.clues.selected_id:
             clue = next((c for c in state.revealed_clues if c.id == self.clues.selected_id), None)
             if clue:
@@ -148,7 +149,8 @@ class GamePage(QWidget):
         self.close_popover()
         card = self.board.cards[coord]
         card.cancel_animations()
-        popup = CharacterPopover(card.cell, self.faces, self.settings, self)
+        allow_verdicts = self.state is not None and self.state.terminal is None
+        popup = CharacterPopover(card.cell, self.faces, self.settings, self, allow_verdicts=allow_verdicts)
         popup.verdict_requested.connect(self.verdict_requested)
         popup.clue_selected.connect(self.select_clue)
         popup.closed.connect(self._popover_closed)
@@ -225,6 +227,7 @@ class GamePage(QWidget):
         self.toolbar.apply_settings()
         self.board.apply_settings()
         self.clues.apply_settings(bool(self.settings.get("tooltips", True)))
+        self.banner.update_theme()
         self.hint_overlay.apply_settings()
         self.paused_overlay.apply_settings()
         self.busy_overlay.apply_settings()

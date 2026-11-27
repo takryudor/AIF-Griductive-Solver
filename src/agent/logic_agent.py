@@ -15,7 +15,6 @@ from src.logic.var_manager import VarManager
 from src.solver.dpll import DPLLSolver, SolveResult
 
 from .trace_logger import DeductionTraceLogger
-from .compound import encode as encode_compound
 
 
 class LogicAgent:
@@ -57,12 +56,7 @@ class LogicAgent:
             encoded.append((clue, region))
         verdicts = ({cell["coord"]: cell["verdict"] == "CRIMINAL" for cell in visible}
                     if include_verdicts else {})
-        ordinary = [(clue, region) for clue, region in encoded if clue["type"] != "COMPOUND"]
-        kb = self.encoder.build_kb(ordinary, verdicts)
-        for clue, _ in encoded:
-            if clue["type"] == "COMPOUND":
-                kb.extend(encode_compound(clue, self.vars))
-        return kb
+        return self.encoder.build_kb(encoded, verdicts)
 
     def _solve(
         self,

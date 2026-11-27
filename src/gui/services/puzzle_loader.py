@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from src.agent.compound import involved
+from src.logic.coords import extract_clue_cells
 
 from ..core.coords import all_cells, col_cells, neighbors, row_cells
 from ..core.models import CellView, ClueView, Verdict
@@ -83,7 +83,7 @@ def parse_clue(raw: Any, owner: str, size: int, valid: set[str]) -> ClueView:
         params.update(coord=target, verdict=_verdict(params.get("status") or params.get("verdict")), region_kind="list")
         region = [target]
     elif kind == "COMPOUND":
-        region = sorted(involved(data, size))
+        region = extract_clue_cells(size, data)
     elif kind in ("SAME", "DIFFERENT"):
         region = [_coord(item, valid) for item in _array(params.get("targets"), "Clue targets")]
         if len(region) != 2 or len(set(region)) != 2:

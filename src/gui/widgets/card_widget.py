@@ -84,6 +84,7 @@ class CardWidget(QWidget):
         super().__init__(parent)
         self.cell, self.faces, self.settings, self.tier = cell, faces, settings, tier
         self.highlighted = self.owner_marked = self._hovered = False
+        self._interactive = True
         self.highlight_regions: tuple[int, ...] = ()
         self._flip_from: CellView | None = None
         self._flip = 1.0
@@ -132,12 +133,25 @@ class CardWidget(QWidget):
         self._sync_description()
         self.update()
 
+    def set_interactive(self, interactive: bool) -> None:
+        if self._interactive == interactive:
+            return
+        self._interactive = interactive
+        if not interactive and self._press:
+            self._stop_animation("_press")
+            self._press = 0.0
+        clickable = self.cell.status != "hidden" or self._interactive
+        self.setCursor(Qt.CursorShape.PointingHandCursor if clickable else Qt.CursorShape.ArrowCursor)
+        self.update()
+
     def update_cell(self, cell: CellView) -> None:
         if self.cell == cell:
             return
         previous = self.cell
         self.cancel_animations()
         self.cell = cell
+        clickable = self.cell.status != "hidden" or self._interactive
+        self.setCursor(Qt.CursorShape.PointingHandCursor if clickable else Qt.CursorShape.ArrowCursor)
         duration = motion_duration(self.settings, FLIP_MS)
         if previous.status == "hidden" and cell.status != "hidden" and duration:
             self._flip_from = previous
@@ -216,7 +230,7 @@ class CardWidget(QWidget):
         cell = self._visible_cell
         card_depth = THEME.geometry.card_depth
         hidden = cell.status == "hidden"
-        raised = hidden and self.isEnabled() and card_depth > 0
+        raised = hidden and self._interactive and self.isEnabled() and card_depth > 0
         dossier = hidden and THEME.surface_style == "noir"
         short = self.height() < 92
         top = (4 if raised else 3) if short else 6
@@ -247,7 +261,7 @@ class CardWidget(QWidget):
         if dossier and self.isEnabled():
             if self._press:
                 background = THEME.hidden_pressed
-            if self._hovered:
+            if self._hovered and self._interactive:
                 border = THEME.focus
         self._surface.paint(painter, rect, depth=depth, fill=background,
                             edge=THEME.card_hidden_edge, border=border)
@@ -430,7 +444,7 @@ class CardWidget(QWidget):
         self.update()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and self.cell.status == "hidden":
+        if event.button() == Qt.MouseButton.LeftButton and self.cell.status == "hidden" and self._interactive:
             self._animate("_press", motion_duration(self.settings, PRESS_MS), start=self._press)
             event.accept()
         else:
@@ -440,6 +454,9 @@ class CardWidget(QWidget):
         if event.button() == Qt.MouseButton.LeftButton and (self._press or "_press" in self._animations):
             self._animate("_press", motion_duration(self.settings, PRESS_MS), start=self._press, end=0.0)
         if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            if self.cell.status == "hidden" and not self._interactive:
+                event.accept()
+                return
             self.setFocus(Qt.FocusReason.MouseFocusReason)
             self.activated.emit(self.cell.coord)
             event.accept()
