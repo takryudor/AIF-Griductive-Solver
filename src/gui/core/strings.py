@@ -1,8 +1,31 @@
-"""Central English UI vocabulary. Model-provided puzzle text remains data."""
-from dataclasses import dataclass
+"""English and Vietnamese vocabulary for the desktop interface."""
+from dataclasses import dataclass, replace
+from .vietnamese import PROFESSIONS, TEXT
 
 @dataclass(frozen=True)
 class Strings:
+    loaded: str = "Loaded"
+    auto_started: str = "Auto Solve started."
+    auto_paused: str = "Auto Solve paused."
+    verdict_attempt: str = "Verdict attempt"
+    appearance: str = "Appearance"
+    stats: str = "Investigation Stats"
+    moves: str = "Moves"
+    rejected: str = "Rejected"
+    hints: str = "Hints"
+    left_region: str = "Left region"
+    right_region: str = "Right region"
+    no_clues: str = "NO REVEALED CLUES"
+    next_deduction: str = "NEXT DEDUCTION"
+    uncover: str = "Select a face-down card to prove a verdict and uncover its clue."
+    inspect: str = "Click any clue above to inspect its region, or press Ctrl+H for a logical hint."
+    support: str = "Proved by"
+    language: str = "Language"
+    system: str = "System"
+    dark: str = "Dark"
+    off: str = "Off"
+    fast: str = "Fast"
+    slow: str = "Slow"
     title: str = "Griductive Solver"
     course: str = "CSC14003 · VNU-HCM"
     tagline: str = "Every verdict needs a reason."
@@ -127,7 +150,45 @@ class Strings:
         ("Lê Tấn Dũng", "24120290", "Puzzles, QA and benchmarks"),
     )
     license: str = "Built with PySide6 (LGPL) and a DPLL SAT solver."
-    help_text: str = """<h2>Reason before you reveal</h2><p>Each resident is criminal or innocent. Every revealed clue is true. Never guess: a verdict must follow from public knowledge.</p><h3>Clue glossary</h3><p><b>FACT</b>: A2 is innocent.<br><b>SAME</b>: A1 and B2 have the same status.<br><b>DIFFERENT</b>: A1 and B2 have different statuses.<br><b>EXACTLY</b>: exactly 2 criminals in row 1.<br><b>AT_LEAST</b>: at least 1 criminal in column B.<br><b>AT_MOST</b>: at most 3 criminals among B2's neighbors.<br><b>PARITY</b>: the number of criminals in a region is even or odd.<br><b>COMPARE_COUNT</b>: compare the number of criminals in two regions.<br><b>COMPOUND</b>: combine sub-clues with AND, OR, XOR, IMPLIES, IFF, or NOT.</p><p>Regions may be a row, column, explicit cell list or the eight surrounding neighbors, excluding the center. Click a public clue to highlight its region and mark its owner.</p><h3>Using the character popup</h3><p>Click a card, or move with arrow keys and press Enter/Space. Choose Criminal (C) or Innocent (I). A revealed card shows its full clue. Escape closes the popup, then clears highlighting, then pauses the game.</p>"""
+    help_text: str = """<h2>Reason before you reveal</h2><p>Each resident is criminal or innocent. Every revealed clue is true. Never guess: a verdict must follow from public knowledge.</p><h3>Clue glossary</h3><p><b>FACT</b>: A2 is innocent.<br><b>SAME</b>: A1 and B2 have the same status.<br><b>DIFFERENT</b>: A1 and B2 have different statuses.<br><b>EXACTLY</b>: exactly 2 criminals in row 1.<br><b>AT_LEAST</b>: at least 1 criminal in column B.<br><b>AT_MOST</b>: at most 3 criminals among B2's neighbors.<br><b>PARITY</b>: the number of criminals in a region is even or odd.<br><b>COMPARE_COUNT</b>: compare the number of criminals in two regions.<br><b>COMPOUND</b>: combine sub-clues with logical operators (AND, OR, XOR, IMPLIES, IFF, NOT).</p><p>Regions may be a row, column, explicit cell list or the eight surrounding neighbors, excluding the center. Click a public clue to highlight its region and mark its owner.</p><h3>Using the character popup</h3><p>Click a card, or move with arrow keys and press Enter/Space. Choose Criminal (C) or Innocent (I). A revealed card shows its full clue. Escape closes the popup, then clears highlighting, then pauses the game.</p>"""
     shortcuts_text: str = "Ctrl+O — Load puzzle\nCtrl+R — Restart\nCtrl+H — Hint\nSpace — Step / pause (opens a focused card)\nEnter — Open focused card\nArrows — Move card focus\nC / I — Verdict in popup\nEsc — Close popup / resume pause / clear highlight / pause\nCtrl+M — Pause menu\nCtrl+Shift+S — Save screenshot at 2×\nCtrl+Shift+R — Reload faces\nF11 — Presentation mode\nF1 — How to Play"
 
-UI = Strings()
+ENGLISH = Strings()
+_ROLES = ("Logic và mã hóa CNF", "Bộ giải SAT DPLL", "Bộ máy trò chơi và tác tử suy luận",
+          "Giao diện và video minh họa", "Câu đố, kiểm thử và đánh giá")
+VIETNAMESE = replace(ENGLISH, **TEXT, team_members=tuple(
+    (name, number, role) for (name, number, _), role in zip(ENGLISH.team_members, _ROLES)
+))
+
+
+class Vocabulary:
+    locale = "en"
+
+    def outcome(self, value: str) -> str:
+        if self.locale == "vi":
+            return {"ACCEPTED": "Đã xác nhận", "CONTRADICTED": "Trái với manh mối",
+                    "NOT_PROVABLE": "Chưa đủ căn cứ", "INCONSISTENT": "Mâu thuẫn"}.get(value, value)
+        return value
+
+    def hint_message(self, hint) -> str:
+        if self.locale != "vi":
+            return hint.reason
+        if hint.coord:
+            return f"Hãy dùng các manh mối đã mở để suy luận về ô {hint.coord}."
+        return {"INCONSISTENT": self.inconsistent_message, "SOLVED": self.solved_message}.get(hint.reason, self.no_step)
+
+    def verdict_message(self, result) -> str:
+        if self.locale != "vi":
+            return result.message
+        explanation = {"ACCEPTED": self.accepted_explanation, "CONTRADICTED": self.contradicted_explanation,
+                       "NOT_PROVABLE": self.not_provable_explanation, "INCONSISTENT": self.inconsistent_message}
+        return f"{result.coord} · {explanation.get(result.outcome, result.message)}"
+
+    def profession(self, value: str) -> str:
+        return PROFESSIONS.get(value, value) if self.locale == "vi" else value
+
+    def __getattr__(self, key):
+        return getattr(VIETNAMESE if self.locale == "vi" else ENGLISH, key)
+
+
+UI = Vocabulary()

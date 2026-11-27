@@ -99,7 +99,7 @@ class GameController(QObject):
             return False
         submitted = self._submit("verdict", (coord, verdict))
         if submitted:
-            self.trace_line.emit(f"Verdict attempt | {coord} → {verdict.upper()}")
+            self.trace_line.emit(f"{UI.verdict_attempt} | {coord} → {getattr(UI, verdict, verdict).upper()}")
         return submitted
 
     def hint(self) -> bool:
@@ -125,14 +125,14 @@ class GameController(QObject):
         elif self.state is not None and self.state.terminal is None and not self.paused and not self.busy:
             self.auto_timer.start()
             self.auto_changed.emit(True)
-            self.trace_line.emit("Auto Solve started.")
+            self.trace_line.emit(UI.auto_started)
 
     def stop_auto(self) -> None:
         was_active = self.auto_timer.isActive()
         self.auto_timer.stop()
         self.auto_changed.emit(False)
         if was_active:
-            self.trace_line.emit("Auto Solve paused.")
+            self.trace_line.emit(UI.auto_paused)
 
     def set_paused(self, paused: bool) -> None:
         self.paused = paused
@@ -236,7 +236,7 @@ class GameController(QObject):
         elif operation == "hint":
             self.stats.hint()
             self.hint_received.emit(reply.value)
-            self.trace_line.emit(f"Hint | {reply.value.reason}")
+            self.trace_line.emit(f"{UI.hint} | {UI.hint_message(reply.value)}")
         elif operation == "step":
             if reply.value is None:
                 self.stop_auto()
@@ -250,12 +250,13 @@ class GameController(QObject):
                 outcome, value.coord, value.trace_line, value.newly_revealed, support=value.support
             ))
         elif operation in ("new", "load"):
-            self.trace_line.emit(f"Loaded {reply.state.puzzle_name} ({reply.state.size}×{reply.state.size}).")
+            self.trace_line.emit(f"{UI.loaded} {reply.state.puzzle_name} ({reply.state.size}×{reply.state.size}).")
 
     def _verdict(self, result: VerdictResult) -> None:
         self.stats.verdict(result.outcome == "ACCEPTED" or result.newly_revealed is not None)
         self.verdict_finished.emit(result)
-        self.trace_line.emit(f"{result.outcome} | {result.coord}: {result.message}")
+        self.trace_line.emit(f"{UI.outcome(result.outcome)} | {result.coord}: {result.message}" if UI.locale == "en"
+                             else f"{UI.outcome(result.outcome)} | {UI.verdict_message(result)}")
 
     def _timeout(self) -> None:
         self._timed_out = True

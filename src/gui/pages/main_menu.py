@@ -93,7 +93,7 @@ class MainMenu(MenuPage):
         strip.addStretch()
         for person in self._people:
             portrait = make_label("")
-            portrait.setToolTip(f"{person.name} · {person.profession}")
+            portrait.setToolTip(f"{person.name} · {UI.profession(person.profession)}")
             self._face_labels.append(portrait)
             strip.addWidget(portrait)
         strip.addStretch()

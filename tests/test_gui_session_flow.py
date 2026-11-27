@@ -185,3 +185,200 @@ def test_back_through_nested_help_returns_to_original_pause_menu(window):
     window.select.back_button.click()
     assert window.current_page == "game"
     assert window.pause_open and window.controller.paused
+
+
+def test_language_switch_from_pause_preserves_game_and_vietnamese_glyphs(window, tmp_path):
+    from PySide6.QtGui import QFontMetrics
+    from src.gui.pages.settings_page import SettingsPanel
+    from src.gui.core.clue_text import clue_text
+    from src.gui.theme.theme import ui_font
+
+    window.load_puzzle(PUZZLES / "5x5" / "puzzle_5x5_03.json")
+    wait_for(lambda: not window.controller.busy)
+    window.controller.manual_step()
+    wait_for(lambda: not window.controller.busy)
+    state = window.controller.state
+    entries = window.game.trace.entries
+    window.game.toolbar.buttons["menu"].click()
+    window.game.paused_overlay.buttons["settings"].click()
+    dialog = window._settings_dialog
+    dialog.findChild(SettingsPanel).controls["language"].buttons()[1].click()
+    QApplication.processEvents()
+
+    assert dialog.windowTitle() == "Cài đặt"
+    assert window.home.buttons["play"].text() == "Chơi"
+    assert window.controller.state == window.game.state == state
+    assert window.game.trace.entries == entries
+    assert window.game.paused_overlay.isVisible()
+    assert SettingsStore(tmp_path / "settings.ini").get("language") == "vi"
+    assert [button.text() for button in window.select.difficulty.buttons()] == ["Dễ", "Trung bình", "Khó"]
+    assert window.select.difficulty.current_value() == "easy"
+    for role in ("sans", "serif", "mono"):
+        metrics = QFontMetrics(ui_font(role))
+        assert all(metrics.inFont(c) for c in "ĂÂĐÊÔƠƯăâđêôơưẮằẾễỘờỨựỲỹ")
+    vi_clues = [clue_text(c) for c in state.revealed_clues]
+    dialog.accept()
+    window.settings.set("language", "en")
+    assert window.home.buttons["play"].text() == "Play"
+    assert vi_clues != [clue_text(c) for c in state.revealed_clues]
+    assert window.controller.state == state
+
+
+def test_terminal_state_locks_menu_pause_cards_and_popover(window):
+    from dataclasses import replace
+
+    # 1. Verify SOLVED terminal locks menu actions and pause hint button.
+    window.controller.auto_timer.setInterval(1)
+    window.game.toolbar.auto_button.click()
+    wait_for(lambda: window.result_dialog is not None and not window.controller.busy)
+    window.result_dialog.close()
+    QApplication.processEvents()
+    assert window.controller.state.terminal == "SOLVED"
+    for key in ("hint", "auto", "step"):
+        assert not window.actions[key].isEnabled()
+    assert window.actions["restart"].isEnabled()
+    assert not window.game.paused_overlay.buttons["hint"].isEnabled()
+
+    # Revealed cards remain clickable to inspect clues.
+    revealed_card = window.game.board.cards["A1"]
+    QTest.mouseClick(revealed_card, Qt.MouseButton.LeftButton, pos=revealed_card.rect().center())
+    assert window.game.is_popover_open
+    window.game.close_popover()
+
+    # 2. Verify INCONSISTENT terminal with hidden cards locks hidden card & popover verdicts.
+    window.game.toolbar.buttons["restart"].click()
+    wait_for(lambda: not window.controller.busy)
+    inconsistent = replace(window.controller.state, terminal="INCONSISTENT")
+    window.controller.state = inconsistent
+    window._state_changed(inconsistent)
+    for key in ("hint", "auto", "step"):
+        assert not window.actions[key].isEnabled()
+    assert not window.game.paused_overlay.buttons["hint"].isEnabled()
+
+    hidden_card = window.game.board.cards["A2"]
+    assert not hidden_card._interactive
+    assert hidden_card.cursor().shape() == Qt.CursorShape.ArrowCursor
+    QTest.mouseClick(hidden_card, Qt.MouseButton.LeftButton, pos=hidden_card.rect().center())
+    assert not window.game.is_popover_open
+
+    # Direct show_popover on hidden card at terminal still disables verdict buttons & C/I keys.
+    window.game.show_popover("A2")
+    assert window.game.is_popover_open
+    popup = window.game.popover
+    assert not popup.criminal_button.isVisible()
+    assert not popup.innocent_button.isVisible()
+    verdicts = []
+    popup.verdict_requested.connect(lambda c, v: verdicts.append((c, v)))
+    QTest.keyClick(popup, Qt.Key.Key_C)
+    QTest.keyClick(popup, Qt.Key.Key_I)
+    assert verdicts == []
+    window.game.close_popover()
+
+
+def test_watch_auto_waits_for_crt_transition_before_starting(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    settings = SettingsStore(tmp_path / "crt_settings.ini")
+    settings.set("reduced_motion", False)
+    settings.set("animation_ms", 40)
+    view = MainWindow(settings=settings)
+    view._confirm_discard = lambda: True
+    view.resize(1100, 720)
+    view.show()
+    try:
+        view.home.buttons["watch"].click()
+        app.processEvents()
+        view.select.start_button.click()
+        wait_for(lambda: not view.controller.busy)
+        assert view._crt_transition.isVisible()
+        assert not view.controller.auto_timer.isActive()
+        wait_for(lambda: not view._crt_transition.isVisible() and view.controller.auto_timer.isActive())
+        assert view.current_page == "game"
+        view.controller.stop_auto()
+    finally:
+        view._closing = True
+        view.close()
+        app.processEvents()
+
+
+def test_failed_load_from_select_restores_select_page(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    settings = SettingsStore(tmp_path / "load_err.ini")
+    settings.set("reduced_motion", True)
+    view = MainWindow(settings=settings)
+    view.show()
+    try:
+        view.home.buttons["play"].click()
+        assert view.current_page == "select"
+        broken = tmp_path / "broken.json"
+        broken.write_text("{not-valid", encoding="utf-8")
+        view.load_puzzle(broken)
+        wait_for(lambda: view._error_dialog is not None and not view.controller.busy)
+        assert view.current_page == "select"
+        assert view._back_pages == ["home"]
+        view._error_dialog.reject()
+    finally:
+        view._closing = True
+        view.close()
+        app.processEvents()
+
+
+def test_retro_overlay_cache_tracks_theme_and_empty_fallback(window):
+    from PySide6.QtGui import QImage, QPainter
+    from src.gui.theme.theme import DARK_THEME, LIGHT_THEME, THEME, set_active_theme
+    from src.gui.widgets.retro_overlay import RetroOverlay
+
+    previous = THEME.current
+    try:
+        overlay = RetroOverlay(window.home, full_vhs=True)
+        overlay.resize(0, 0)
+        image = QImage(32, 32, QImage.Format.Format_ARGB32)
+        painter = QPainter(image)
+        assert overlay.paint_backdrop(painter) is False
+
+        set_active_theme(DARK_THEME)
+        overlay.resize(64, 48)
+        assert overlay.paint_backdrop(painter) is True
+        dark_key = overlay._vignette_key
+        assert dark_key is not None and dark_key[3] == DARK_THEME.bg
+
+        set_active_theme(LIGHT_THEME)
+        assert overlay.paint_backdrop(painter) is True
+        assert overlay._vignette_key[3] == LIGHT_THEME.bg
+        assert overlay._vignette_key != dark_key
+        painter.end()
+        overlay.deleteLater()
+    finally:
+        set_active_theme(previous)
+
+
+def test_font_scale_syncs_board_busy_overlay_and_status_banner(window):
+    window.settings.set("font_scale", "small")
+    QApplication.processEvents()
+    small_board = window.game.board._label_font.pixelSize()
+    small_busy = window.game.busy_overlay._label_font.pixelSize()
+    small_banner = window.game.banner.title_label.font().pixelSize()
+
+    window.settings.set("font_scale", "large")
+    QApplication.processEvents()
+    assert window.game.board._label_font.pixelSize() > small_board
+    assert window.game.busy_overlay._label_font.pixelSize() > small_busy
+    assert window.game.banner.title_label.font().pixelSize() > small_banner
+
+
+def test_shortcuts_dialog_is_tracked_separately_from_error_dialog(window):
+    window._show_shortcuts()
+    assert window._shortcuts_dialog is not None
+    assert window._error_dialog is None
+    shortcuts_box = window._shortcuts_dialog
+
+    window._show_error("Sample error")
+    assert window._error_dialog is not None
+    assert window._shortcuts_dialog is shortcuts_box
+    assert window._error_dialog is not shortcuts_box
+
+    window._error_dialog.reject()
+    assert window._error_dialog is None
+    assert window._shortcuts_dialog is shortcuts_box
+
+    shortcuts_box.reject()
+    assert window._shortcuts_dialog is None

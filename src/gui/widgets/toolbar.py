@@ -1,6 +1,8 @@
 """Investigation header, vertical tool rail, and segmented stats panel."""
 from __future__ import annotations
 
+import re
+
 from typing import Any
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt
@@ -213,7 +215,7 @@ class ToolbarWidget(RaisedPanel):
         self.actions_panel.set_face_margins(SPACING[2], SPACING[1], SPACING[2], SPACING[1])
         layout.setSpacing(SPACING[1])
 
-        self.stats_header = PanelHeader("Investigation Stats", self.actions_panel)
+        self.stats_header = PanelHeader(UI.stats, self.actions_panel)
         self._inline_rail = QHBoxLayout()
         self._inline_rail.setContentsMargins(0, 0, 0, 0)
         self._inline_rail.setSpacing(SPACING[0])
@@ -229,7 +231,7 @@ class ToolbarWidget(RaisedPanel):
         self.progress.setAccessibleName(UI.solved_cards)
 
         self.stat_chips: dict[str, QLabel] = {}
-        for key, label in (("moves", "MOVES 0"), ("rejected", "REJECTED 0"), ("hints", "HINTS 0")):
+        for key, label in (("moves", f"{UI.moves.upper()} 0"), ("rejected", f"{UI.rejected.upper()} 0"), ("hints", f"{UI.hints.upper()} 0")):
             chip = QLabel(label, self.actions_panel)
             chip.setObjectName("statChip")
             chip.setFont(ui_font("mono", 11))
@@ -282,8 +284,14 @@ class ToolbarWidget(RaisedPanel):
             self._inline_rail.addWidget(self.buttons["restart"])
 
     def update_state(self, state: PublicState) -> None:
-        self.puzzle_label.set_title(state.puzzle_name)
-        self.puzzle_label.setToolTip(state.puzzle_name if self.settings.get("tooltips", True) else "")
+        title = state.puzzle_name
+        if UI.locale == "vi":
+            custom = re.fullmatch(r"Custom (\d+)x(\d+) · (Easy|Medium|Hard) · Seed (-?\d+)", title)
+            if custom:
+                width, height, difficulty, seed = custom.groups()
+                title = f"Bàn {width}×{height} · {getattr(UI, difficulty.lower())} · Mã {seed}"
+        self.puzzle_label.set_title(title)
+        self.puzzle_label.setToolTip(title if self.settings.get("tooltips", True) else "")
         self.size_badge.setText(f"{state.size}×{state.size}")
         self.solved_label.setText(UI.solved.format(count=state.solved_count, total=state.total).upper())
         self.progress.setRange(0, state.total)
@@ -295,9 +303,9 @@ class ToolbarWidget(RaisedPanel):
         moves = stats.get("moves", 0)
         rejected = stats.get("rejected", 0)
         hints = stats.get("hints", 0)
-        self.stat_chips["moves"].setText(f"MOVES {moves}")
-        self.stat_chips["rejected"].setText(f"REJECTED {rejected}")
-        self.stat_chips["hints"].setText(f"HINTS {hints}")
+        self.stat_chips["moves"].setText(f"{UI.moves.upper()} {moves}")
+        self.stat_chips["rejected"].setText(f"{UI.rejected.upper()} {rejected}")
+        self.stat_chips["hints"].setText(f"{UI.hints.upper()} {hints}")
         self.counters_label.setText(UI.counters.format(
             moves=moves, rejected=rejected, hints=hints
         ).upper())

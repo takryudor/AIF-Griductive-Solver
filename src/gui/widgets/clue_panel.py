@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QResizeEvent
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QVBoxLayout, QWidget)
 from src.gui.core.models import ClueView
+from src.gui.core.clue_text import clue_text
 from src.gui.core.strings import UI
 from src.gui.theme.theme import NORMAL_MS, SPACING, THEME, motion_duration, ui_font
 from .panel_header import PanelHeader
@@ -30,13 +31,13 @@ class _ClueRow(QWidget):
         header.addWidget(chip)
         header.addStretch()
         layout.addLayout(header)
-        self.body = QLabel(clue.text, self)
+        self.body = QLabel(clue_text(clue), self)
         self.body.setWordWrap(True)
         self.body.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.body)
         if clue.type == "COMPARE_COUNT" and len(clue.regions) == 2:
             legend = QHBoxLayout()
-            for index, (label, color) in enumerate(zip(("Left region", "Right region"), THEME.compare_colors)):
+            for index, (label, color) in enumerate(zip((UI.left_region, UI.right_region), THEME.compare_colors)):
                 sample = QFrame(self)
                 sample.setFixedSize(14, 2)
                 pattern = "solid" if index == 0 else "dashed"
@@ -108,15 +109,15 @@ class CluePanel(QFrame):
     def _sync_empty_state(self, count: int) -> None:
         self.count_badge.setText(str(count))
         if count == 0:
-            self.empty_title.setText("NO REVEALED CLUES")
+            self.empty_title.setText(UI.no_clues)
             self.empty_hint.setText(
-                "Select a face-down card to prove a verdict and uncover its clue."
+                UI.uncover
             )
             self.empty_box.setVisible(True)
         elif count <= 2:
-            self.empty_title.setText("NEXT DEDUCTION")
+            self.empty_title.setText(UI.next_deduction)
             self.empty_hint.setText(
-                "Click any clue above to inspect its region, or press Ctrl+H for a logical hint."
+                UI.inspect
             )
             self.empty_box.setVisible(True)
         else:
@@ -133,7 +134,7 @@ class CluePanel(QFrame):
         for clue in clues:
             item = QListWidgetItem(self.list_widget)
             item.setData(Qt.ItemDataRole.UserRole, clue.id)
-            item.setToolTip(clue.text if self._tooltips else "")
+            item.setToolTip(clue_text(clue) if self._tooltips else "")
             row = _ClueRow(clue)
             self.list_widget.setItemWidget(item, row)
             self._items[clue.id] = item

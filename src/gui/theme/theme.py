@@ -6,7 +6,8 @@ from functools import cache
 from typing import Any, Literal
 
 from PySide6.QtCore import QEasingCurve, Qt
-from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics
+from ..core.strings import UI
 
 SPACING = (4, 8, 12, 16, 24, 32)
 MIN_TEXT, META_TEXT, BODY_TEXT, SECTION_TEXT, TITLE_TEXT, HERO_TEXT = 11, 12, 14, 18, 32, 56
@@ -31,9 +32,22 @@ RETRO_FRINGE = ("#B94A66", "#56A6A8")
 CRT_BLACK, CRT_LINE, CRT_FLARE = "#0A0808", "#FFF9F3", "#DDB28F"
 
 
-@cache
 def font_family(role: str) -> str:
+    return _family(role, UI.locale)
+
+
+@cache
+def _family(role: str, locale: str) -> str:
     available = {name.casefold(): name for name in QFontDatabase.families()}
+    if locale == "vi":
+        candidates = {
+            "sans": ("Liberation Sans", "Arial", "Noto Sans", "Segoe UI"),
+            "serif": ("Liberation Serif", "Times New Roman", "Noto Serif"),
+            "mono": ("Noto Sans Mono", "Consolas", "Liberation Mono"),
+        }[role]
+        for family in (*candidates, *QFontDatabase.families(QFontDatabase.WritingSystem.Vietnamese)):
+            if family.casefold() in available and all(QFontMetrics(QFont(family)).inFont(c) for c in "ĂĐĨŨƠƯạằễệỡựỵ"):
+                return available[family.casefold()]
     for family in FONT_STACKS[role]:
         if family.casefold() in available:
             return available[family.casefold()]
@@ -42,12 +56,12 @@ def font_family(role: str) -> str:
 
 
 def ui_font(role: str = "sans", size: int = BODY_TEXT, bold: bool = False) -> QFont:
-    return QFont(_cached_font(role, max(MIN_TEXT, round(size)), bold))
+    return QFont(_cached_font(font_family(role), role, max(MIN_TEXT, round(size)), bold))
 
 
 @cache
-def _cached_font(role: str, size: int, bold: bool) -> QFont:
-    font = QFont(font_family(role))
+def _cached_font(family: str, role: str, size: int, bold: bool) -> QFont:
+    font = QFont(family)
     font.setPixelSize(size)
     font.setBold(bold)
     if role == "mono":

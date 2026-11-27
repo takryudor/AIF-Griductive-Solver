@@ -25,8 +25,8 @@ class BoardWidget(QWidget):
         self._theme = THEME.current
         self._backdrop: QPixmap | None = None
         self._backdrop_key: tuple[int, int, float, str] | None = None
-        scale = FONT_SCALES.get(str(self.settings.get("font_scale", "normal")).lower(), 1.0)
-        self._label_font = ui_font("mono", round(META_TEXT * scale))
+        self._label_font = ui_font("mono", META_TEXT)
+        self._sync_label_font()
         self.setMinimumSize(0, 0)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
@@ -39,13 +39,14 @@ class BoardWidget(QWidget):
 
     def render_board(self, state: PublicState, force: bool = False) -> None:
         identity = (state.puzzle_name, state.size, tuple((c.coord, c.name, c.face_id) for c in state.cells))
+        interactive = state.terminal is None
         if force or self._identity != identity:
             self._clear_cards()
             self.size_n = state.size
             tier = "large" if state.size <= 3 else ("medium" if state.size <= 5 else "compact")
             for cell in state.cells:
                 card = CardWidget(cell, self.faces, self.settings, tier, self)
-                card.set_interactive(state.terminal is None)
+                card.set_interactive(interactive)
                 card.activated.connect(self.card_activated)
                 card.navigate.connect(self._navigate)
                 self.cards[cell.coord] = card
@@ -60,7 +61,7 @@ class BoardWidget(QWidget):
             for cell in state.cells:
                 card = self.cards[cell.coord]
                 card.update_cell(cell)
-                card.set_interactive(state.terminal is None)
+                card.set_interactive(interactive)
         self.update()
 
     def _clear_cards(self) -> None:
@@ -125,13 +126,16 @@ class BoardWidget(QWidget):
         if coord in self.cards:
             self.cards[coord].shake()
 
+    def _sync_label_font(self) -> None:
+        scale = FONT_SCALES.get(str(self.settings.get("font_scale", "normal")).lower(), 1.0)
+        self._label_font = ui_font("mono", round(META_TEXT * scale))
+
     def apply_settings(self) -> None:
         if self._theme is not THEME.current:
             if hasattr(self.faces, "clear_scaled"):
                 self.faces.clear_scaled()
             self._theme = THEME.current
-        scale = FONT_SCALES.get(str(self.settings.get("font_scale", "normal")).lower(), 1.0)
-        self._label_font = ui_font("mono", round(META_TEXT * scale))
+        self._sync_label_font()
         for card in self.cards.values():
             card.apply_settings()
         self.update()

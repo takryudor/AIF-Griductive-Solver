@@ -150,7 +150,8 @@ def test_hint_connector_is_mouse_transparent_and_clears_on_actions(app, tmp_path
     mw.resize(1280, 800)
     mw.show()
     try:
-        mw.controller.load(Path(__file__).resolve().parents[1] / "data" / "puzzles" / "3x3" / "puzzle_3x3_01.json")
+        puzzle = Path(__file__).resolve().parents[1] / "data" / "puzzles" / "3x3" / "puzzle_3x3_01.json"
+        mw.controller.load(puzzle)
         mw.show_page("game")
         QTest.qWait(200)
         assert mw.game.hint_overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)

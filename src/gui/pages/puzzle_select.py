@@ -98,7 +98,7 @@ class PuzzleSelect(AppPage):
         sizes.addWidget(self.size_slider)
         sizes.addWidget(self.size_spin)
         form.addRow(UI.grid_size, sizes)
-        self.difficulty = SegmentedControl(tuple((label, label.lower()) for label in (UI.easy, UI.medium, UI.hard)))
+        self.difficulty = SegmentedControl(tuple((getattr(UI, level), level) for level in ("easy", "medium", "hard")))
         self.difficulty.set_value(self.settings.get("default_difficulty", "easy"))
         form.addRow(UI.difficulty, self.difficulty)
         self.seed = QLineEdit(str(self.settings.get("seed", "42")))

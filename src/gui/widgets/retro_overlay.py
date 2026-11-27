@@ -111,6 +111,7 @@ class RetroOverlay(QWidget):
         self._elapsed_ms = self._frame = 0
         self._second = -1
         self._vignette = QPixmap()
+        self._vignette_key = None
 
     @contextmanager
     def clean_capture(self):
@@ -160,23 +161,24 @@ class RetroOverlay(QWidget):
             self.tracking_changed.emit(tracking)
 
     def _rebuild_vignette(self) -> None:
-        if self.size().isEmpty():
+        width, height = self.width(), self.height()
+        if width <= 0 or height <= 0:
             self._vignette = QPixmap()
             self._vignette_key = None
             return
         dpr = max(1.0, float(self.devicePixelRatioF()))
-        key = (self.width(), self.height(), dpr, THEME.bg)
-        if not self._vignette.isNull() and self._vignette_key == key:
+        key = (width, height, dpr, THEME.bg)
+        if self._vignette_key == key and not self._vignette.isNull():
             return
-        pixmap = QPixmap(round(self.width() * dpr), round(self.height() * dpr))
+        pixmap = QPixmap(round(width * dpr), round(height * dpr))
         if pixmap.isNull():
-            self._vignette = pixmap
+            self._vignette = QPixmap()
             self._vignette_key = None
             return
         pixmap.setDevicePixelRatio(dpr)
         pixmap.fill(QColor(THEME.bg))
         painter = QPainter(pixmap)
-        painter.scale(self.width(), self.height())
+        painter.scale(width, height)
         gradient = QRadialGradient(QPointF(0.5, 0.5), 0.71)
         gradient.setColorAt(0.50, Qt.GlobalColor.transparent)
         edge = QColor(Qt.GlobalColor.black)
