@@ -17,14 +17,14 @@ from src.gui.core.clue_text import clue_text
 from src.gui.core.strings import UI
 from src.gui.theme.theme import (
     BODY_TEXT, ENTER_EASING, FLIP_EASING, FLIP_MS, META_TEXT, MIN_TEXT,
-    NORMAL_MS, PRESS_MS, SECTION_TEXT, SPACING, THEME, motion_duration, ui_font,
+    NORMAL_MS, PRESS_MS, SECTION_TEXT, SPACING, THEME, font_family, motion_duration, ui_font,
 )
 from .raised_surface import RaisedSurface
 
 
 
 @lru_cache(maxsize=128)
-def _badge_font(label: str, size: int, width: int) -> QFont:
+def _badge_font(label: str, size: int, width: int, family: str) -> QFont:
     font = ui_font("mono", size, False)
     if QFontMetrics(font).horizontalAdvance(label) <= width:
         return font
@@ -294,7 +294,7 @@ class CardWidget(QWidget):
         short = self.height() < 92
         compact = self.tier == "compact" or rect.width() < 112 or rect.height() < 110
         hidden = cell.status == "hidden"
-        inset = gap if compact else padding
+        inset = 2 if short else (gap if compact else padding)
         bounds = rect.adjusted(inset, inset, -inset, -inset)
         if bounds.isEmpty():
             return
@@ -326,7 +326,7 @@ class CardWidget(QWidget):
             label = QRectF(label_left, coord.top(), coord.right() - label_left, meta_height)
             self._paint_status(painter, cell.status, label, mono.pixelSize(), meta)
 
-            row_gap = 1 if short else gap
+            row_gap = 0 if short else gap
             header_top = coord.bottom() + row_gap
             face_size = int(min(58, bounds.width() * .25, bounds.height() * .29))
             header_height = max(face_size, name_height + meta_height)
@@ -351,7 +351,7 @@ class CardWidget(QWidget):
         if text_width <= 0:
             return
         label = getattr(UI, status, status).upper()
-        font = _badge_font(label, font_size, text_width)
+        font = _badge_font(label, font_size, text_width, font_family("mono"))
         left = rect.right() - QFontMetrics(font).horizontalAdvance(label)
         painter.setFont(font)
         painter.setPen(QColor(color))
@@ -373,14 +373,19 @@ class CardWidget(QWidget):
         self._text(painter, UI.profession(cell.profession).upper(), occupation, mono, meta, align)
 
     def _paint_clue(self, painter: QPainter, text: str, rect: QRectF, color: str, compact: bool) -> None:
+        if not text or rect.width() <= 0 or rect.height() <= 0:
+            return
         font = self._font("sans", MIN_TEXT if compact else BODY_TEXT)
         line_height = QFontMetrics(font).height()
         if rect.height() < line_height:
-            font = ui_font("sans", MIN_TEXT, False)
+            font = QFont(ui_font("sans", MIN_TEXT, False))
             line_height = QFontMetrics(font).height()
-        line_count = int(rect.height() // line_height)
-        if not text or line_count < 1 or rect.width() <= 0:
-            return
+            while rect.height() < line_height and font.pixelSize() > 7:
+                font.setPixelSize(font.pixelSize() - 1)
+                line_height = QFontMetrics(font).height()
+        line_count = max(1, int(rect.height() // line_height)) if line_height > 0 else 1
+        if line_count == 1 and line_height > rect.height():
+            line_height = rect.height()
 
         text = " ".join(text.split())
         layout = QTextLayout(text, font)

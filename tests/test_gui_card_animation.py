@@ -201,3 +201,28 @@ def test_minimum_five_by_five_card_portrait_and_clue_are_visible(portraits, hidd
     second = make_card(replace(revealed, clue=None), portraits, **options)
     assert changed_pixels(snapshot(first), snapshot(second))
     assert long_clue in first.toolTip()
+
+
+@pytest.mark.parametrize("locale", ["en", "vi"])
+def test_minimum_five_by_five_card_clue_stays_visible_with_tall_linux_fonts(portraits, hidden, palette, monkeypatch, locale):
+    from src.gui.core.strings import UI
+    from src.gui.theme import theme as theme_mod
+
+    previous_locale = UI.locale
+    UI.locale = locale
+    monkeypatch.setattr(
+        theme_mod,
+        "font_family",
+        lambda role: "Noto Sans Mono" if role == "mono" else "Noto Sans",
+    )
+    theme_mod._cached_font.cache_clear()
+    try:
+        options = {"size": (124, 79), "font_scale": "large"}
+        clue_msg = "Trong hàng 1 có đúng 2 tội phạm." if locale == "vi" else "Exactly 2 criminals in row 1."
+        revealed = replace(hidden, status="innocent", clue=ClueView("c", "A1", "EXACTLY", clue_msg))
+        first = make_card(revealed, portraits, **options)
+        second = make_card(replace(revealed, clue=None), portraits, **options)
+        assert changed_pixels(snapshot(first), snapshot(second))
+    finally:
+        UI.locale = previous_locale
+        theme_mod._cached_font.cache_clear()

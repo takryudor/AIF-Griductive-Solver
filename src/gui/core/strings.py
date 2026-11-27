@@ -1,5 +1,6 @@
 """English and Vietnamese vocabulary for the desktop interface."""
 from dataclasses import dataclass, replace
+import re
 from .vietnamese import PROFESSIONS, TEXT
 
 @dataclass(frozen=True)
@@ -99,6 +100,7 @@ class Strings:
     help_menu: str = "Help"
     error: str = "Operation could not be completed"
     keep_state: str = "Your current puzzle has been kept."
+    timeout_message: str = "The backend timed out. The previous public state has been kept."
     discard_title: str = "Leave this investigation?"
     discard_message: str = "Your current progress will be discarded."
     reset: str = "Reset to defaults"
@@ -180,9 +182,23 @@ class Vocabulary:
     def verdict_message(self, result) -> str:
         if self.locale != "vi":
             return result.message
+        verdict = getattr(result, "verdict", None)
+        if verdict is None and result.message:
+            match = re.search(r"\b(criminal|innocent)\b", result.message, re.IGNORECASE)
+            if match:
+                verdict = match.group(1).lower()
+        support = getattr(result, "support", None) or []
+        suffix = f" ({self.support.lower()}: {', '.join(support)})" if support else ""
+        if result.outcome == "ACCEPTED" and verdict in ("criminal", "innocent"):
+            role = getattr(self, verdict).upper()
+            return f"{result.coord} → {role}{suffix}"
         explanation = {"ACCEPTED": self.accepted_explanation, "CONTRADICTED": self.contradicted_explanation,
                        "NOT_PROVABLE": self.not_provable_explanation, "INCONSISTENT": self.inconsistent_message}
-        return f"{result.coord} · {explanation.get(result.outcome, result.message)}"
+        detail = explanation.get(result.outcome, result.message)
+        if result.outcome == "INCONSISTENT" and verdict in ("criminal", "innocent"):
+            role = getattr(self, verdict).upper()
+            return f"{result.coord} → {role} · {detail}{suffix}"
+        return f"{result.coord} · {detail}{suffix}"
 
     def profession(self, value: str) -> str:
         return PROFESSIONS.get(value, value) if self.locale == "vi" else value

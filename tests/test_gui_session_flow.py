@@ -382,3 +382,78 @@ def test_shortcuts_dialog_is_tracked_separately_from_error_dialog(window):
 
     shortcuts_box.reject()
     assert window._shortcuts_dialog is None
+
+
+def test_language_switch_preserves_banner_updates_shortcuts_and_disconnects_old_panel(tmp_path, monkeypatch):
+    from src.gui.core.strings import UI
+    from src.gui.pages.settings_page import SettingsPanel
+
+    app = QApplication.instance() or QApplication([])
+    app.setStyle("Fusion")
+    calls = []
+    original_load = SettingsPanel._load
+
+    def spy_load(panel, *args):
+        calls.append((id(panel), args))
+        return original_load(panel, *args)
+
+    monkeypatch.setattr(SettingsPanel, "_load", spy_load)
+
+    settings = SettingsStore(tmp_path / "lang_settings.ini")
+    settings.set("reduced_motion", True)
+    window = MainWindow(settings=settings)
+    window._confirm_discard = lambda: True
+    window.show()
+    try:
+        window.load_puzzle(PUZZLE)
+        wait_for(lambda: not window.controller.busy)
+
+        window._hint()
+        wait_for(lambda: not window.controller.busy)
+        en_banner = window.game.banner.message_label.text()
+        assert en_banner != UI.ready
+
+        window._show_shortcuts()
+        shortcuts_box = window._shortcuts_dialog
+        assert shortcuts_box is not None
+        assert shortcuts_box.windowTitle() == "Keyboard Shortcuts"
+
+        old_page_panel_id = id(window.settings_page.panel)
+        window.game.toolbar.buttons["menu"].click()
+        window.game.paused_overlay.buttons["settings"].click()
+        dialog = window._settings_dialog
+        old_panel = dialog.findChild(SettingsPanel)
+        old_panel_id = id(old_panel)
+
+        old_panel.controls["language"].buttons()[1].click()
+        QApplication.processEvents()
+
+        assert window.game.banner.message_label.text() != UI.ready
+        assert window.game.banner.message_label.text() != en_banner
+        assert "suy luận" in window.game.banner.message_label.text().lower()
+        assert shortcuts_box.windowTitle() == "Phím tắt"
+        assert "Phím mũi tên" in shortcuts_box.text()
+
+        calls.clear()
+        window.settings.set("tooltips", False)
+        QApplication.processEvents()
+        assert [args for pid, args in calls if pid in (old_panel_id, old_page_panel_id)] == []
+
+        # Verify Vietnamese trace log contains proved role and support clues.
+        dialog.accept()
+        shortcuts_box.reject()
+        window.game.paused_overlay.buttons["resume"].click()
+        window.controller.manual_step()
+        wait_for(lambda: not window.controller.busy)
+        last_trace = window.game.trace.entries[-1]["message"]
+        assert "Đã xác nhận" in last_trace
+        assert ("TỘI PHẠM" in last_trace or "VÔ TỘI" in last_trace)
+        assert "căn cứ:" in last_trace
+
+        window.settings.set("language", "en")
+        QApplication.processEvents()
+        assert "proved" in window.game.banner.message_label.text() or "→" in window.game.banner.message_label.text()
+    finally:
+        window._closing = True
+        window.close()
+        app.processEvents()

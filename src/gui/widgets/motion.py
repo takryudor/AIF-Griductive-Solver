@@ -55,8 +55,6 @@ class CRTTransition(QWidget):
     """Collapse a snapshot of the previous page, then reveal the live page."""
     completed = Signal()
 
-    completed = Signal()
-
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.setObjectName("crtTransition")

@@ -71,6 +71,7 @@ class MainWindow(QMainWindow):
         self._blocking_dialogs = 0
         self._pending_result: dict | None = None
         self._load_origin: tuple[str, bool, list[str]] | None = None
+        self._banner_event: tuple[str, object] = ("ready", None)
         self._build_pages()
         self._build_menus()
         self._build_shortcuts()
@@ -235,7 +236,7 @@ class MainWindow(QMainWindow):
         c.stats.changed.connect(lambda stats: self.game.toolbar.update_stats(stats))
         c.terminal_reached.connect(self._terminal)
         c.session_started.connect(self._session_started)
-        c.no_progress.connect(lambda: self.game.banner.show_status("INFO", UI.no_step))
+        c.no_progress.connect(lambda: self._set_banner("no_progress"))
         self.faces.reloaded.connect(self._faces_reloaded)
 
     def _home_action(self, action: str) -> None:
@@ -368,24 +369,41 @@ class MainWindow(QMainWindow):
             self._notice_key = key
         self._start_pending_auto()
 
+    def _set_banner(self, kind: str, payload: object = None) -> None:
+        self._banner_event = (kind, payload)
+        self._render_banner()
+
+    def _render_banner(self) -> None:
+        kind, payload = self._banner_event
+        if kind == "verdict" and isinstance(payload, VerdictResult):
+            self.game.banner.show_status(payload.outcome, UI.verdict_message(payload))
+        elif kind == "hint" and isinstance(payload, HintResult):
+            self.game.banner.show_status("INFO", UI.hint_message(payload))
+        elif kind == "terminal" and isinstance(payload, str):
+            self.game.banner.show_status(payload, UI.solved_message if payload == "SOLVED" else UI.inconsistent_message)
+        elif kind == "no_progress":
+            self.game.banner.show_status("INFO", UI.no_step)
+        else:
+            self.game.banner.show_status("INFO", UI.ready)
+
     def _session_started(self) -> None:
         self._load_origin = None
         self._pending_result = None
         self.game.trace.clear()
         self.game.clear_highlight()
-        self.game.banner.show_status("INFO", UI.ready)
+        self._set_banner("ready")
         if self.controller.state is not None:
             self.game.board.render_board(self.controller.state, force=True)
 
     def _verdict_finished(self, result: VerdictResult) -> None:
-        self.game.banner.show_status(result.outcome, UI.verdict_message(result))
+        self._set_banner("verdict", result)
         if result.outcome != "ACCEPTED":
             self.game.board.shake_cell(result.coord)
 
     def _hint_received(self, hint: HintResult) -> None:
         self._clue_used(hint.clue_id or "", hint.coord or "")
         self.game.show_hint_connector(hint.clue_id, hint.coord)
-        self.game.banner.show_status("INFO", UI.hint_message(hint))
+        self._set_banner("hint", hint)
 
     def _clue_used(self, clue_id: str, coord: str) -> None:
         state = self.controller.state
@@ -469,7 +487,7 @@ class MainWindow(QMainWindow):
             self._toggle_pause()
 
     def _terminal(self, outcome: str) -> None:
-        self.game.banner.show_status(outcome, UI.solved_message if outcome == "SOLVED" else UI.inconsistent_message)
+        self._set_banner("terminal", outcome)
         self.game.trace.record(f"{outcome} | {self.game.banner.message_label.text()}")
         if outcome != "SOLVED":
             return
@@ -723,6 +741,10 @@ class MainWindow(QMainWindow):
         trace = self.game.trace.entries
         selected = self.game.clues.selected_id
         draft_seed = self.select.seed.text()
+        try:
+            self.settings.changed.disconnect(self.settings_page.panel._load)
+        except (RuntimeError, TypeError):
+            pass
         UI.locale = locale
         self._build_pages()
         self.select.seed.setText(draft_seed)
@@ -737,6 +759,7 @@ class MainWindow(QMainWindow):
             self.home.set_continue(state.terminal is None)
             if selected:
                 self.game.clues.activate_clue(selected)
+        self._render_banner()
         self.game.toolbar.update_stats(self.controller.stats.snapshot())
         self.game.set_busy(self.controller.busy)
         self._sync_action_states()
@@ -751,10 +774,18 @@ class MainWindow(QMainWindow):
             dialog.setWindowTitle(UI.settings)
             layout = dialog.panel.layout()
             old = layout.itemAt(0).widget()
+            if isinstance(old, SettingsPanel):
+                try:
+                    self.settings.changed.disconnect(old._load)
+                except (RuntimeError, TypeError):
+                    pass
             layout.replaceWidget(old, SettingsPanel(self.settings, dialog.panel))
             old.hide()
             old.deleteLater()
             layout.itemAt(1).widget().setText(UI.resume)
+        if self._shortcuts_dialog is not None:
+            self._shortcuts_dialog.setWindowTitle(UI.shortcuts)
+            self._shortcuts_dialog.setText(UI.shortcuts_text)
         self.statusBar().showMessage(UI.ready)
 
     def _apply_settings(self, key: str = "", _value: object = None) -> None:

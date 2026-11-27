@@ -2,7 +2,7 @@
 from __future__ import annotations
 from collections.abc import Callable
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 import json
 import tempfile
@@ -232,7 +232,12 @@ class GameController(QObject):
 
     def _report(self, operation: str, reply: _Reply) -> None:
         if operation == "verdict":
-            self._verdict(reply.value)
+            result: VerdictResult = reply.value
+            if result.verdict is None and result.outcome in ("ACCEPTED", "INCONSISTENT"):
+                cell = next((c for c in reply.state.cells if c.coord == result.coord), None)
+                if cell is not None and cell.status in ("criminal", "innocent"):
+                    result = replace(result, verdict=cell.status)
+            self._verdict(result)
         elif operation == "hint":
             self.stats.hint()
             self.hint_received.emit(reply.value)
@@ -247,7 +252,8 @@ class GameController(QObject):
                 self.clue_used.emit(value.support[0], value.coord)
             outcome = "INCONSISTENT" if reply.state.terminal == "INCONSISTENT" else "ACCEPTED"
             self._verdict(VerdictResult(
-                outcome, value.coord, value.trace_line, value.newly_revealed, support=value.support
+                outcome, value.coord, value.trace_line, value.newly_revealed,
+                support=value.support, verdict=value.verdict,
             ))
         elif operation in ("new", "load"):
             self.trace_line.emit(f"{UI.loaded} {reply.state.puzzle_name} ({reply.state.size}×{reply.state.size}).")
@@ -262,6 +268,6 @@ class GameController(QObject):
         self._timed_out = True
         self._cancel.set()
         self.stop_auto()
-        message = "The backend timed out. The previous public state has been kept."
+        message = UI.timeout_message
         self.trace_line.emit(f"ERROR | {message}")
         self.error_occurred.emit(message)
