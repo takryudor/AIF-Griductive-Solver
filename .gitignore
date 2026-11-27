@@ -233,3 +233,6 @@ docs/Game Specs.pdf
 
 # Generated benchmark tables, manifests and plots
 /reports/benchmark/
+
+# Local AI planning notes
+docs/superpowers/
