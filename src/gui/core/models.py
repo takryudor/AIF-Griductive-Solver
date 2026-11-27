@@ -44,6 +44,7 @@ class VerdictResult:
     message: str
     newly_revealed: ClueView | None = None
     support: list[str] = field(default_factory=list)
+    verdict: Verdict | None = None
 
 @dataclass(frozen=True)
 class HintResult:

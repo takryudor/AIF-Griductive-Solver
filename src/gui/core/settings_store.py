@@ -5,7 +5,7 @@ from types import MappingProxyType
 from PySide6.QtCore import QByteArray, QObject, QSettings, Signal
 
 DEFAULTS = MappingProxyType({"animation_ms": 250, "auto_delay": 250, "reduced_motion": False,
-    "font_scale": "normal", "tooltips": True, "confirm_before_verdict": False,
+    "language": "en", "font_scale": "normal", "tooltips": True, "confirm_before_verdict": False,
     "presentation_default": False, "default_size": 3, "default_difficulty": "easy",
     "seed": "42", "latency_ms": 0, "theme": "system", "retro_effect": True})
 BOUNDS = MappingProxyType({"animation_ms": (80, 1000), "auto_delay": (100, 2000),
@@ -31,6 +31,7 @@ class SettingsStore(QObject):
             low, high = BOUNDS.get(key, (0, 2**31 - 1))
             return max(low, min(high, number))
         choices = {
+            "language": ("en", "vi"),
             "font_scale": ("small", "normal", "large"),
             "default_difficulty": ("easy", "medium", "hard"),
             "theme": ("system", "light", "dark", "System", "Light", "Dark"),

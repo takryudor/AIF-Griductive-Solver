@@ -50,6 +50,7 @@ class SettingsPanel(QWidget):
         self.form.setHorizontalSpacing(SPACING[3])
         self.form.setVerticalSpacing(SPACING[2])
         self.form.addRow(make_label(UI.appearance_controls, "eyebrow"))
+        self._choice("language", UI.language, ("en", "vi"))
         self._choice("theme", UI.theme, ("system", "light", "dark"))
         self._choice("font_scale", UI.font_scale, ("small", "normal", "large"))
         self._animation_speed()
@@ -74,7 +75,7 @@ class SettingsPanel(QWidget):
     def _animation_speed(self) -> None:
         row = QHBoxLayout()
         row.setSpacing(SPACING[1])
-        presets = SegmentedControl((("Off", 0), ("Fast", 125), ("Normal", 250), ("Slow", 500)))
+        presets = SegmentedControl(((UI.off, 0), (UI.fast, 125), (UI.normal, 250), (UI.slow, 500)))
         spin = self._spin("animation_ms", step=25, suffix=" ms")
         spin.setMinimumWidth(92)
         presets.value_changed.connect(self._select_animation_preset)
@@ -127,7 +128,12 @@ class SettingsPanel(QWidget):
         self.form.addRow(widget)
 
     def _choice(self, key: str, title: str, values: tuple[str, ...]) -> None:
-        widget = SegmentedControl(tuple((value.title(), value) for value in values))
+        if key == "language":
+            names = {"en": "English", "vi": "Tiếng Việt"}
+            options = tuple((names[value], value) for value in values)
+        else:
+            options = tuple((getattr(UI, value), value) for value in values)
+        widget = SegmentedControl(options)
         widget.value_changed.connect(lambda value: self.settings.set(key, value))
         self.controls[key] = widget
         self.form.addRow(title, widget)

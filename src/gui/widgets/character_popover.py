@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt, QPoint, QPointF, QRect, QRectF, Signal
 from PySide6.QtGui import QColor, QHideEvent, QKeyEvent, QPainter, QPaintEvent, QPolygonF, QShortcut, QKeySequence
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 from src.gui.core.models import CellView
+from src.gui.core.clue_text import clue_text
 from src.gui.core.strings import UI
 from src.gui.theme.theme import FAST_MS, THEME, ui_font
 from .face_avatar import FaceAvatar
@@ -53,7 +54,7 @@ class CharacterPopover(RaisedPanel):
         name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         name.setObjectName("dialogTitle")
         layout.addWidget(name)
-        profession = QLabel(self.cell.profession.upper(), self)
+        profession = QLabel(UI.profession(self.cell.profession).upper(), self)
         profession.setAlignment(Qt.AlignmentFlag.AlignCenter)
         profession.setWordWrap(True)
         profession.setObjectName("metaLabel")
@@ -76,7 +77,7 @@ class CharacterPopover(RaisedPanel):
 
     def _build_clue(self, layout: QVBoxLayout) -> None:
         revealed = self.cell.status != "hidden"
-        text = self.cell.clue.text if revealed and self.cell.clue else UI.no_clue
+        text = clue_text(self.cell.clue) if revealed and self.cell.clue else UI.no_clue
         self.clue_label = QLabel(text if revealed else "", self)
         self.clue_label.setWordWrap(True)
         self.clue_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -96,7 +97,7 @@ class CharacterPopover(RaisedPanel):
         self.highlight_button.clicked.connect(self._highlight)
         layout.addWidget(self.highlight_button)
         if revealed and self.cell.support:
-            support_text = f"Proved by: {', '.join(f'[{s}]' for s in self.cell.support)}"
+            support_text = f"{UI.support}: {', '.join(f'[{s}]' for s in self.cell.support)}"
             support_label = QLabel(support_text, self)
             support_label.setObjectName("muted")
             support_label.setWordWrap(True)
@@ -112,13 +113,14 @@ class CharacterPopover(RaisedPanel):
             button.setMinimumHeight(42)
             button.setProperty("role", verdict)
             button.setVisible(can_verdict)
+            button.setEnabled(can_verdict)
             button.clicked.connect(lambda checked=False, choice=verdict: self._choose(choice))
             row.addWidget(button)
         layout.addLayout(row)
-        cancel = RaisedButton(UI.cancel, self, settings=self.settings)
-        cancel.setProperty("role", "secondary")
-        cancel.clicked.connect(self.close)
-        layout.addWidget(cancel)
+        self.cancel_button = RaisedButton(UI.cancel, self, settings=self.settings)
+        self.cancel_button.setProperty("role", "secondary")
+        self.cancel_button.clicked.connect(self.close)
+        layout.addWidget(self.cancel_button)
         if can_verdict:
             self.criminal_button.setFocus()
 
@@ -164,10 +166,12 @@ class CharacterPopover(RaisedPanel):
         self.show()
         self.raise_()
         self._fade.show(.75)
-        if self.cell.status == "hidden":
+        if self.cell.status == "hidden" and self._allow_verdicts:
             self.criminal_button.setFocus()
-        else:
+        elif self.highlight_button.isVisible():
             self.highlight_button.setFocus()
+        else:
+            self.cancel_button.setFocus()
 
     def face_rect(self) -> QRectF:
         return super().face_rect().adjusted(self._arrow_width, 0, -self._arrow_width, 0)

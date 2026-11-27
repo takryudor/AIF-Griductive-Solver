@@ -131,6 +131,8 @@ class GamePage(QWidget):
         else:
             self.clear_hint_connector()
         self.state = state
+        if state.terminal is not None and self.popover is not None and self.popover.cell.status == "hidden":
+            self.close_popover()
         self.board.render_board(state)
         self.clues.render_clues(state.revealed_clues)
         self.toolbar.update_state(state)

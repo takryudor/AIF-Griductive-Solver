@@ -53,7 +53,6 @@ class SurfaceFade(QObject):
 
 class CRTTransition(QWidget):
     """Collapse a snapshot of the previous page, then reveal the live page."""
-
     completed = Signal()
 
     def __init__(self, parent: QWidget) -> None:
@@ -76,6 +75,7 @@ class CRTTransition(QWidget):
         self.hide()
 
     def start(self, source: QPixmap, duration: int) -> None:
+        self.finish()
         self._source = source
         self.setGeometry(self.parentWidget().rect())
         self.show()

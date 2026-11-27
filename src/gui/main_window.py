@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 from PySide6.QtCore import QEvent, QTimer, Qt
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QGuiApplication, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout, QWidget, QPushButton
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMainWindow, QMenuBar, QMessageBox, QStackedWidget, QVBoxLayout, QWidget, QPushButton
 from .core.backend import GameBackend
 from .core.game_controller import GameController
 from .core.models import HintResult, PublicState, VerdictResult
@@ -26,7 +26,7 @@ from .services.screenshots import save_screenshot
 from .services.trace_export import export_trace
 from .theme.theme import (
     CRT_TRANSITION_MS, DARK_THEME, LIGHT_THEME, NORMAL_MS, SPACING, THEME,
-    Theme, motion_duration, set_active_theme,
+    Theme, motion_duration, set_active_theme, ui_font,
 )
 from .theme.stylesheet import build_palette, build_stylesheet
 from .widgets.confirm_dialog import ConfirmDialog
@@ -52,6 +52,7 @@ class MainWindow(QMainWindow):
     def __init__(self, backend: GameBackend | None = None, settings: SettingsStore | None = None) -> None:
         super().__init__()
         self.settings = settings or SettingsStore(parent=self)
+        UI.locale = self.settings.get("language")
         self.preferences = RuntimePreferences(self.settings)
         self.faces = FaceRepository(parent=self)
         self.controller = GameController(
@@ -64,14 +65,16 @@ class MainWindow(QMainWindow):
         self._error_dialog: QMessageBox | None = None
         self._shortcuts_dialog: QMessageBox | None = None
         self._settings_dialog: QDialog | None = None
-        self._load_origin: tuple[str, bool] | None = None
         self._fade: SurfaceFade | None = None
         self._notice_key: tuple | None = None
         self._modal_dialogs: set[QDialog] = set()
         self._blocking_dialogs = 0
         self._pending_result: dict | None = None
+        self._load_origin: tuple[str, bool, list[str]] | None = None
+        self._banner_event: tuple[str, object] = ("ready", None)
         self._build_pages()
         self._build_menus()
+        self._build_shortcuts()
         self._wire_actions()
         self._wire_controller()
         self._setup_window()
@@ -95,7 +98,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.stack.setObjectName("central")
         self._crt_transition = CRTTransition(self.stack)
-        self._crt_transition.completed.connect(self._on_crt_completed)
+        self._crt_transition.completed.connect(self._start_pending_auto)
         self.home = MainMenu(self.faces, settings=self.preferences)
         self.select = PuzzleSelect(self.settings)
         self.game = GamePage(self.faces, self.preferences)
@@ -125,7 +128,7 @@ class MainWindow(QMainWindow):
             qt.installEventFilter(self)
 
     def _action(self, menu, key: str, title: str, shortcut: str, callback) -> QAction:
-        action = QAction(title, self)
+        action = QAction(title, menu)
         if shortcut:
             action.setShortcut(QKeySequence(shortcut))
         action.setStatusTip(title)
@@ -156,6 +159,8 @@ class MainWindow(QMainWindow):
         self._action(help_menu, "howto", UI.how_to, "F1", lambda: self.show_page("howto"))
         self._action(help_menu, "shortcuts", UI.shortcuts, "", self._show_shortcuts)
         self._action(help_menu, "about", UI.about, "", lambda: self.show_page("about"))
+
+    def _build_shortcuts(self) -> None:
         self._shortcuts = []
         for key, callback in (("Space", self._space), ("Esc", self._escape)):
             shortcut = QShortcut(QKeySequence(key), self)
@@ -165,19 +170,19 @@ class MainWindow(QMainWindow):
         self._shortcuts[0].setEnabled(False)
 
     def _appearance_menu(self, view_menu) -> None:
-        menu = view_menu.addMenu("Appearance")
-        group = QActionGroup(self)
+        menu = view_menu.addMenu(UI.appearance)
+        group = QActionGroup(menu)
         group.setExclusive(True)
         self._theme_actions: dict[str, QAction] = {}
         for mode in ("system", "light", "dark"):
-            action = QAction(mode.title(), self)
+            action = QAction(getattr(UI, mode), menu)
             action.setCheckable(True)
             action.setChecked(str(self.settings.get("theme", "system")).lower() == mode)
             action.triggered.connect(lambda checked=False, m=mode: self.settings.set("theme", m))
             group.addAction(action)
             menu.addAction(action)
             self._theme_actions[mode] = action
-        self._action(view_menu, "toggle_theme", "Toggle Theme", "Ctrl+Shift+D", self.toggle_theme)
+        self._action(view_menu, "toggle_theme", UI.toggle_theme, "Ctrl+Shift+D", self.toggle_theme)
 
     def toggle_theme(self) -> None:
         target = "light" if THEME.current.is_dark else "dark"
@@ -185,11 +190,11 @@ class MainWindow(QMainWindow):
 
     def _font_menu(self, view_menu) -> None:
         menu = view_menu.addMenu(UI.font_scale)
-        group = QActionGroup(self)
+        group = QActionGroup(menu)
         group.setExclusive(True)
         self._font_actions: dict[str, QAction] = {}
         for value in ("small", "normal", "large"):
-            action = QAction(getattr(UI, value), self)
+            action = QAction(getattr(UI, value), menu)
             action.setCheckable(True)
             action.setChecked(self.settings.get("font_scale") == value)
             action.triggered.connect(lambda checked=False, size=value: self.settings.set("font_scale", size))
@@ -224,14 +229,14 @@ class MainWindow(QMainWindow):
         c.verdict_finished.connect(self._verdict_finished)
         c.hint_received.connect(self._hint_received)
         c.clue_used.connect(self._clue_used)
-        c.trace_line.connect(self.game.trace.record)
+        c.trace_line.connect(lambda line: self.game.trace.record(line))
         c.error_occurred.connect(self._show_error)
         c.busy_changed.connect(self._busy_changed)
         c.auto_changed.connect(self._auto_changed)
-        c.stats.changed.connect(self.game.toolbar.update_stats)
+        c.stats.changed.connect(lambda stats: self.game.toolbar.update_stats(stats))
         c.terminal_reached.connect(self._terminal)
         c.session_started.connect(self._session_started)
-        c.no_progress.connect(lambda: self.game.banner.show_status("INFO", UI.no_step))
+        c.no_progress.connect(lambda: self._set_banner("no_progress"))
         self.faces.reloaded.connect(self._faces_reloaded)
 
     def _home_action(self, action: str) -> None:
@@ -309,6 +314,7 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event) -> None:
         self._stop_fade()
+        self._start_pending_auto()
         super().resizeEvent(event)
 
     def changeEvent(self, event: QEvent) -> None:
@@ -334,13 +340,25 @@ class MainWindow(QMainWindow):
     def _start_new(self, size: int, seed: str, difficulty: str) -> None:
         if self.controller.busy or not self._confirm_discard():
             return
+        origin = (self.current_page, self.pause_open, list(self._back_pages))
         self.pause_open = False
         self.game.hide_pause()
         if self.controller.new_game(size, self._seed_value(seed), difficulty):
+            self._load_origin = origin
             self.show_page("game", starting_puzzle=True)
+        else:
+            self.pause_open = origin[1]
+            if self.current_page == "game" and self.pause_open:
+                self.game.show_pause()
+
+    def _start_pending_auto(self) -> None:
+        if (self._pending_auto and self.current_page == "game"
+                and not self.controller.busy and self.controller.state is not None
+                and not self._crt_transition.isVisible()):
+            self._pending_auto = False
+            QTimer.singleShot(0, self.controller.toggle_auto)
 
     def _state_changed(self, state: PublicState) -> None:
-        self._load_origin = None
         self.game.render_state(state)
         self.home.set_continue(state.terminal is None)
         self._sync_action_states()
@@ -349,32 +367,43 @@ class MainWindow(QMainWindow):
             notice = UI.extra_size.format(size=state.size) if state.size not in (3, 4, 5) else UI.ready
             self.statusBar().showMessage(notice, 7000)
             self._notice_key = key
-        if self._pending_auto and self.current_page == "game" and not self._crt_transition.isVisible():
-            self._pending_auto = False
-            QTimer.singleShot(0, self.controller.toggle_auto)
+        self._start_pending_auto()
 
-    def _on_crt_completed(self) -> None:
-        if self._pending_auto and self.current_page == "game" and not self.controller.busy:
-            self._pending_auto = False
-            QTimer.singleShot(0, self.controller.toggle_auto)
+    def _set_banner(self, kind: str, payload: object = None) -> None:
+        self._banner_event = (kind, payload)
+        self._render_banner()
+
+    def _render_banner(self) -> None:
+        kind, payload = self._banner_event
+        if kind == "verdict" and isinstance(payload, VerdictResult):
+            self.game.banner.show_status(payload.outcome, UI.verdict_message(payload))
+        elif kind == "hint" and isinstance(payload, HintResult):
+            self.game.banner.show_status("INFO", UI.hint_message(payload))
+        elif kind == "terminal" and isinstance(payload, str):
+            self.game.banner.show_status(payload, UI.solved_message if payload == "SOLVED" else UI.inconsistent_message)
+        elif kind == "no_progress":
+            self.game.banner.show_status("INFO", UI.no_step)
+        else:
+            self.game.banner.show_status("INFO", UI.ready)
 
     def _session_started(self) -> None:
+        self._load_origin = None
         self._pending_result = None
         self.game.trace.clear()
         self.game.clear_highlight()
-        self.game.banner.show_status("INFO", UI.ready)
+        self._set_banner("ready")
         if self.controller.state is not None:
             self.game.board.render_board(self.controller.state, force=True)
 
     def _verdict_finished(self, result: VerdictResult) -> None:
-        self.game.banner.show_status(result.outcome, result.message)
+        self._set_banner("verdict", result)
         if result.outcome != "ACCEPTED":
             self.game.board.shake_cell(result.coord)
 
     def _hint_received(self, hint: HintResult) -> None:
         self._clue_used(hint.clue_id or "", hint.coord or "")
         self.game.show_hint_connector(hint.clue_id, hint.coord)
-        self.game.banner.show_status("INFO", hint.reason)
+        self._set_banner("hint", hint)
 
     def _clue_used(self, clue_id: str, coord: str) -> None:
         state = self.controller.state
@@ -440,7 +469,8 @@ class MainWindow(QMainWindow):
         focused = QApplication.focusWidget()
         card = next((c for c in self.game.board.cards.values() if c is focused), None)
         if card is not None:
-            self.game.show_popover(card.cell.coord)
+            if card.cell.status != "hidden" or self.controller.state is None or self.controller.state.terminal is None:
+                self.game.show_popover(card.cell.coord)
         else:
             self.controller.manual_step()
 
@@ -457,7 +487,7 @@ class MainWindow(QMainWindow):
             self._toggle_pause()
 
     def _terminal(self, outcome: str) -> None:
-        self.game.banner.show_status(outcome, UI.solved_message if outcome == "SOLVED" else UI.inconsistent_message)
+        self._set_banner("terminal", outcome)
         self.game.trace.record(f"{outcome} | {self.game.banner.message_label.text()}")
         if outcome != "SOLVED":
             return
@@ -502,17 +532,17 @@ class MainWindow(QMainWindow):
                 )
         if not path or not self._confirm_discard():
             return
-        origin = (self.current_page, self.pause_open)
+        origin = (self.current_page, self.pause_open, list(self._back_pages))
         self.pause_open = False
         self.game.hide_pause()
         self.game.board.cancel_animations()
         if self.controller.load(path):
             self._load_origin = origin
             self.show_page("game", starting_puzzle=True)
-        elif origin[0] == "game" and origin[1]:
-            self.pause_open = True
-            self.game.show_pause()
-            self._sync_game_pause()
+        else:
+            self.pause_open = origin[1]
+            if self.current_page == "game" and self.pause_open:
+                self.game.show_pause()
 
     def save_screenshot(self, path: Path | None = None) -> Path:
         if self.controller.state is None:
@@ -594,17 +624,20 @@ class MainWindow(QMainWindow):
 
     def _show_error(self, message: str) -> None:
         logging.getLogger(__name__).error("%s", message)
+        origin = self._load_origin
+        self._load_origin = None
         self._pending_auto = False
         self._crt_transition.finish()
-        if self._load_origin is not None:
-            origin_page, origin_pause = self._load_origin
-            self._load_origin = None
+        if origin is not None:
+            origin_page, origin_pause, saved_back = origin
+            if origin_page == "game" and self.controller.state is None:
+                origin_page, origin_pause = "home", False
+            self._back_pages = saved_back
             self.pause_open = origin_pause
-            if self.current_page != origin_page:
-                self.show_page(origin_page)
+            if origin_page != self.current_page:
+                self.show_page(origin_page, remember_back=False)
             elif origin_page == "game" and origin_pause:
                 self.game.show_pause()
-                self._sync_game_pause()
         elif self.current_page == "game" and self.controller.state is None:
             self.show_page("home")
         box = QMessageBox(QMessageBox.Icon.Critical, UI.error, message, QMessageBox.StandardButton.Ok, self)
@@ -658,11 +691,11 @@ class MainWindow(QMainWindow):
     def _sync_action_states(self) -> None:
         busy = self.controller.busy
         state = self.controller.state
-        can_play = not busy and state is not None and state.terminal is None
-        for key in ("open", "restart"):
-            self.actions[key].setEnabled(not busy)
+        playable = not busy and state is not None and state.terminal is None
+        self.actions["open"].setEnabled(not busy)
+        self.actions["restart"].setEnabled(not busy and state is not None)
         for key in ("hint", "auto", "step"):
-            self.actions[key].setEnabled(can_play)
+            self.actions[key].setEnabled(playable)
 
     def _busy_changed(self, busy: bool) -> None:
         self.game.set_busy(busy)
@@ -670,6 +703,7 @@ class MainWindow(QMainWindow):
         if busy:
             self._busy_delay.start()
         else:
+            self._start_pending_auto()
             self._busy_delay.stop()
             self.game.busy_overlay.hide()
             self._show_pending_result()
@@ -701,13 +735,68 @@ class MainWindow(QMainWindow):
         lum = (0.2126 * bg_col.red() + 0.7152 * bg_col.green() + 0.0722 * bg_col.blue()) / 255.0
         return DARK_THEME if lum < 0.4 else LIGHT_THEME
 
+    def _change_language(self, locale: str) -> None:
+        self._stop_fade()
+        self.game.board.cancel_animations()
+        trace = self.game.trace.entries
+        selected = self.game.clues.selected_id
+        draft_seed = self.select.seed.text()
+        try:
+            self.settings.changed.disconnect(self.settings_page.panel._load)
+        except (RuntimeError, TypeError):
+            pass
+        UI.locale = locale
+        self._build_pages()
+        self.select.seed.setText(draft_seed)
+        self.setMenuBar(QMenuBar(self))
+        self._build_menus()
+        self._wire_actions()
+        self.game.trace.restore(trace)
+        self.stack.setCurrentWidget(self.pages[self.current_page])
+        state = self.controller.state
+        if state is not None:
+            self.game.render_state(state)
+            self.home.set_continue(state.terminal is None)
+            if selected:
+                self.game.clues.activate_clue(selected)
+        self._render_banner()
+        self.game.toolbar.update_stats(self.controller.stats.snapshot())
+        self.game.set_busy(self.controller.busy)
+        self._sync_action_states()
+        self._auto_changed(self.controller.auto_timer.isActive())
+        self.game.set_presentation(self.preferences.presentation)
+        self.actions["presentation"].setChecked(self.preferences.presentation)
+        self.menuBar().setVisible(not self.preferences.presentation)
+        if self.pause_open:
+            self.game.show_pause()
+        dialog = self._settings_dialog
+        if dialog is not None:
+            dialog.setWindowTitle(UI.settings)
+            layout = dialog.panel.layout()
+            old = layout.itemAt(0).widget()
+            if isinstance(old, SettingsPanel):
+                try:
+                    self.settings.changed.disconnect(old._load)
+                except (RuntimeError, TypeError):
+                    pass
+            layout.replaceWidget(old, SettingsPanel(self.settings, dialog.panel))
+            old.hide()
+            old.deleteLater()
+            layout.itemAt(1).widget().setText(UI.resume)
+        if self._shortcuts_dialog is not None:
+            self._shortcuts_dialog.setWindowTitle(UI.shortcuts)
+            self._shortcuts_dialog.setText(UI.shortcuts_text)
+        self.statusBar().showMessage(UI.ready)
+
     def _apply_settings(self, key: str = "", _value: object = None) -> None:
+        if key in ("language", "reset") and self.settings.get("language") != UI.locale:
+            self._change_language(self.settings.get("language"))
         if key in ("auto_delay", "reset", ""):
             self.controller.set_delay(int(self.settings.get("auto_delay", 600)))
         if key in ("default_size", "default_difficulty", "seed", "reset"):
             self.select.sync_settings()
 
-        restyle = key in ("", "reset", "theme", "font_scale")
+        restyle = key in ("", "reset", "theme", "font_scale", "language")
         motion_changed = key in ("animation_ms", "reduced_motion")
         if restyle or motion_changed:
             self._stop_fade()
@@ -722,9 +811,10 @@ class MainWindow(QMainWindow):
                     page.sync_retro()
 
         if restyle or motion_changed:
-            for dialog in list(self._modal_dialogs):
+            for dialog in tuple(self._modal_dialogs):
                 if hasattr(dialog, "apply_settings"):
                     dialog.apply_settings()
+            self._start_pending_auto()
 
         if restyle or motion_changed or key == "tooltips":
             self.game.apply_settings(preserve_popover=theme_changed or key == "theme")
@@ -734,6 +824,7 @@ class MainWindow(QMainWindow):
         if THEME.current is not theme:
             self.faces.clear_scaled()
         set_active_theme(theme)
+        self.setFont(ui_font())
         self.setPalette(build_palette(theme))
         self.setStyleSheet(build_stylesheet(theme, font_scale=str(self.preferences.get("font_scale", "normal"))))
         for page in self.pages.values():

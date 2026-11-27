@@ -1,6 +1,6 @@
 """Small native-Qt layout helpers shared by navigation pages."""
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from ..core.strings import UI
 from ..theme.theme import SPACING, THEME, motion_duration, ui_font
@@ -65,11 +65,9 @@ class MenuPage(QWidget):
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
-        if self._full_vhs and self.retro_overlay.isVisible():
-            if not self.retro_overlay.paint_backdrop(painter):
-                painter.fillRect(event.rect(), QColor(THEME.bg))
-        else:
-            self._backdrop.paint(self, painter, event.rect(), texture=self._full_vhs or not self.retro_overlay.capture_suppressed)
+        if self._full_vhs and self.retro_overlay.isVisible() and self.retro_overlay.paint_backdrop(painter):
+            return
+        self._backdrop.paint(self, painter, event.rect(), texture=self._full_vhs or not self.retro_overlay.capture_suppressed)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

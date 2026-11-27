@@ -13,22 +13,19 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget, QSizePolicy
 
 from src.gui.core.models import CellView
+from src.gui.core.clue_text import clue_text
 from src.gui.core.strings import UI
 from src.gui.theme.theme import (
     BODY_TEXT, ENTER_EASING, FLIP_EASING, FLIP_MS, META_TEXT, MIN_TEXT,
-    NORMAL_MS, PRESS_MS, SECTION_TEXT, SPACING, THEME, motion_duration, ui_font,
+    NORMAL_MS, PRESS_MS, SECTION_TEXT, SPACING, THEME, font_family, motion_duration, ui_font,
 )
 from .raised_surface import RaisedSurface
 
 
-@cache
-def _card_font(role: str, size: int, bold: bool) -> QFont:
-    return ui_font(role, size, bold)
-
 
 @lru_cache(maxsize=128)
-def _badge_font(label: str, size: int, width: int) -> QFont:
-    font = _card_font("mono", size, False)
+def _badge_font(label: str, size: int, width: int, family: str) -> QFont:
+    font = ui_font("mono", size, False)
     if QFontMetrics(font).horizontalAdvance(label) <= width:
         return font
     font = QFont(font)
@@ -98,7 +95,7 @@ class CardWidget(QWidget):
         self._motion_duration = motion_duration(settings, FLIP_MS)
         self._theme = THEME.current
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._sync_cursor()
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.setMinimumSize(0, 0)
         self.apply_settings()
@@ -119,9 +116,9 @@ class CardWidget(QWidget):
         badge = {"criminal": UI.criminal_badge, "innocent": UI.innocent_badge}.get(
             cell.status, UI.hidden_badge)
         self.setAccessibleName(f"{cell.coord} {cell.name} {badge}")
-        text = f"{cell.coord} · {cell.name}\n{cell.profession}\n{badge}"
+        text = f"{cell.coord} · {cell.name}\n{UI.profession(cell.profession)}\n{badge}"
         if cell.status != "hidden" and cell.clue:
-            text += f"\n\n{cell.clue.text}"
+            text += f"\n\n{clue_text(cell.clue)}"
         self.setToolTip(text if self.settings.get("tooltips", True) else "")
 
     def apply_settings(self) -> None:
@@ -133,15 +130,18 @@ class CardWidget(QWidget):
         self._sync_description()
         self.update()
 
+    def _sync_cursor(self) -> None:
+        clickable = self.cell.status != "hidden" or self._interactive
+        self.setCursor(Qt.CursorShape.PointingHandCursor if clickable else Qt.CursorShape.ArrowCursor)
+
     def set_interactive(self, interactive: bool) -> None:
         if self._interactive == interactive:
             return
         self._interactive = interactive
-        if not interactive and self._press:
+        if not interactive and self.cell.status == "hidden":
             self._stop_animation("_press")
             self._press = 0.0
-        clickable = self.cell.status != "hidden" or self._interactive
-        self.setCursor(Qt.CursorShape.PointingHandCursor if clickable else Qt.CursorShape.ArrowCursor)
+        self._sync_cursor()
         self.update()
 
     def update_cell(self, cell: CellView) -> None:
@@ -150,12 +150,11 @@ class CardWidget(QWidget):
         previous = self.cell
         self.cancel_animations()
         self.cell = cell
-        clickable = self.cell.status != "hidden" or self._interactive
-        self.setCursor(Qt.CursorShape.PointingHandCursor if clickable else Qt.CursorShape.ArrowCursor)
         duration = motion_duration(self.settings, FLIP_MS)
         if previous.status == "hidden" and cell.status != "hidden" and duration:
             self._flip_from = previous
             self._animate("_flip", duration)
+        self._sync_cursor()
         self._sync_description()
         self.update()
 
@@ -230,7 +229,8 @@ class CardWidget(QWidget):
         cell = self._visible_cell
         card_depth = THEME.geometry.card_depth
         hidden = cell.status == "hidden"
-        raised = hidden and self._interactive and self.isEnabled() and card_depth > 0
+        can_act = self.isEnabled() and self._interactive
+        raised = hidden and can_act and card_depth > 0
         dossier = hidden and THEME.surface_style == "noir"
         short = self.height() < 92
         top = (4 if raised else 3) if short else 6
@@ -258,10 +258,10 @@ class CardWidget(QWidget):
             rect.translate(0, offset * taper)
             depth = (card_depth - offset) * taper
         background, border, _, foreground = THEME.card(cell.status)
-        if dossier and self.isEnabled():
+        if dossier and can_act:
             if self._press:
                 background = THEME.hidden_pressed
-            if self._hovered and self._interactive:
+            if self._hovered:
                 border = THEME.focus
         self._surface.paint(painter, rect, depth=depth, fill=background,
                             edge=THEME.card_hidden_edge, border=border)
@@ -278,7 +278,7 @@ class CardWidget(QWidget):
 
     def _font(self, role: str, size: int, bold: bool = False) -> QFont:
         scale = {"small": .9, "large": 1.12}.get(self.settings.get("font_scale", "normal"), 1.0)
-        return _card_font(role, round(size * scale), bold)
+        return ui_font(role, round(size * scale), bold)
 
     def _text(self, painter: QPainter, content: str, rect: QRectF, font: QFont,
               color: str, align: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignHCenter) -> None:
@@ -294,7 +294,7 @@ class CardWidget(QWidget):
         short = self.height() < 92
         compact = self.tier == "compact" or rect.width() < 112 or rect.height() < 110
         hidden = cell.status == "hidden"
-        inset = gap if compact else padding
+        inset = 2 if short else (gap if compact else padding)
         bounds = rect.adjusted(inset, inset, -inset, -inset)
         if bounds.isEmpty():
             return
@@ -326,7 +326,7 @@ class CardWidget(QWidget):
             label = QRectF(label_left, coord.top(), coord.right() - label_left, meta_height)
             self._paint_status(painter, cell.status, label, mono.pixelSize(), meta)
 
-            row_gap = 1 if short else gap
+            row_gap = 0 if short else gap
             header_top = coord.bottom() + row_gap
             face_size = int(min(58, bounds.width() * .25, bounds.height() * .29))
             header_height = max(face_size, name_height + meta_height)
@@ -341,7 +341,7 @@ class CardWidget(QWidget):
             clue_top = header_top + header_height + row_gap
             clue_bounds = QRectF(bounds.left(), clue_top, bounds.width(), bounds.bottom() - clue_top)
             if cell.clue:
-                self._paint_clue(painter, cell.clue.text, clue_bounds, foreground, compact)
+                self._paint_clue(painter, clue_text(cell.clue), clue_bounds, foreground, compact)
         painter.restore()
 
     def _paint_status(self, painter: QPainter, status: str, rect: QRectF, font_size: int, color: str) -> None:
@@ -350,8 +350,8 @@ class CardWidget(QWidget):
         text_width = int(rect.width()) - icon_size - gap - 1
         if text_width <= 0:
             return
-        label = status.upper()
-        font = _badge_font(label, font_size, text_width)
+        label = getattr(UI, status, status).upper()
+        font = _badge_font(label, font_size, text_width, font_family("mono"))
         left = rect.right() - QFontMetrics(font).horizontalAdvance(label)
         painter.setFont(font)
         painter.setPen(QColor(color))
@@ -370,17 +370,22 @@ class CardWidget(QWidget):
                         align: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignHCenter) -> None:
         occupation = QRectF(name.left(), name.bottom(), name.width(), meta_height)
         self._text(painter, cell.name, name, name_font, color, align)
-        self._text(painter, cell.profession.upper(), occupation, mono, meta, align)
+        self._text(painter, UI.profession(cell.profession).upper(), occupation, mono, meta, align)
 
     def _paint_clue(self, painter: QPainter, text: str, rect: QRectF, color: str, compact: bool) -> None:
+        if not text or rect.width() <= 0 or rect.height() <= 0:
+            return
         font = self._font("sans", MIN_TEXT if compact else BODY_TEXT)
         line_height = QFontMetrics(font).height()
         if rect.height() < line_height:
-            font = _card_font("sans", MIN_TEXT, False)
+            font = QFont(ui_font("sans", MIN_TEXT, False))
             line_height = QFontMetrics(font).height()
-        line_count = int(rect.height() // line_height)
-        if not text or line_count < 1 or rect.width() <= 0:
-            return
+            while rect.height() < line_height and font.pixelSize() > 7:
+                font.setPixelSize(font.pixelSize() - 1)
+                line_height = QFontMetrics(font).height()
+        line_count = max(1, int(rect.height() // line_height)) if line_height > 0 else 1
+        if line_count == 1 and line_height > rect.height():
+            line_height = rect.height()
 
         text = " ".join(text.split())
         layout = QTextLayout(text, font)
@@ -469,7 +474,8 @@ class CardWidget(QWidget):
         if event.key() in directions:
             self.navigate.emit(self.cell.coord, *directions[event.key()])
         elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
-            self.activated.emit(self.cell.coord)
+            if self.cell.status != "hidden" or self._interactive:
+                self.activated.emit(self.cell.coord)
         else:
             super().keyPressEvent(event)
             return

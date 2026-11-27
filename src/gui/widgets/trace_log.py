@@ -55,6 +55,13 @@ class TraceLog(QFrame):
         scrollbar = self.text.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
 
+    def restore(self, entries: list[dict[str, Any]]) -> None:
+        self._entries = entries
+        self._step = entries[-1]["step"] if entries else 0
+        self.text.setPlainText("\n".join(
+            f"{entry['step']:03d}  {entry['timestamp']}  {entry['message']}" for entry in entries
+        ))
+
     def clear(self) -> None:
         self._entries.clear()
         self._step = 0
