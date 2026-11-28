@@ -138,10 +138,8 @@ class GamePage(QWidget):
         self.toolbar.update_state(state)
         self.paused_overlay.set_size(state.size)
         self.paused_overlay.set_terminal(state.terminal is not None)
-        if self.clues.selected_id:
-            clue = next((c for c in state.revealed_clues if c.id == self.clues.selected_id), None)
-            if clue:
-                self.board.highlight_clue(clue)
+        if self.clues.selected_ids:
+            self.board.highlight_clues(self.supporting_clues(self.clues.selected_ids))
 
     def show_popover(self, coord: str) -> None:
         if self._busy or self.paused_overlay.isVisible() or coord not in self.board.cards:
@@ -189,20 +187,32 @@ class GamePage(QWidget):
         self.clues.clear_selection()
         self.clear_requested.emit()
 
-    def show_hint_connector(self, clue_id: str | None, target_coord: str | None) -> None:
+    def supporting_clues(self, clue_ids: tuple[str, ...]) -> tuple[ClueView, ...]:
+        if self.state is None:
+            return ()
+        return tuple(clue for clue in self.state.revealed_clues if clue.id in clue_ids)
+
+    def select_support(self, clue_ids: tuple[str, ...], target_coord: str | None = None) -> tuple[ClueView, ...]:
+        self.clear_hint_connector()
+        clues = self.supporting_clues(clue_ids)
+        self.clues.select_clues(tuple(clue.id for clue in clues))
+        self.board.highlight_clues(clues)
+        if target_coord in self.board.cards:
+            self.board.set_hint_target(target_coord)
+            self.board.pulse_cell(target_coord)
+        return clues
+
+    def show_hint_connector(self, clue_ids: tuple[str, ...], target_coord: str | None) -> None:
         if not target_coord or target_coord not in self.board.cards:
             self.clear_hint_connector()
             return
-        target = self.board.cards[target_coord]
-        source = None
-        if clue_id and self.state is not None:
-            clue = next((c for c in self.state.revealed_clues if c.id == clue_id), None)
-            if clue is not None and clue.owner in self.board.cards:
-                source = self.board.cards[clue.owner]
-        self.hint_overlay.show_connection(source, target)
+        clues = self.select_support(clue_ids, target_coord)
+        source = self.board.cards.get(clues[0].owner) if len(clues) == 1 else None
+        self.hint_overlay.show_connection(source, self.board.cards[target_coord])
 
     def clear_hint_connector(self) -> None:
         self.hint_overlay.clear()
+        self.board.set_hint_target(None)
 
     def set_busy(self, busy: bool) -> None:
         self._busy = busy

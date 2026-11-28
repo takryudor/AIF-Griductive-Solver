@@ -19,6 +19,7 @@ class BoardWidget(QWidget):
         super().__init__(parent)
         self.faces, self.settings = faces, settings
         self.cards: dict[str, CardWidget] = {}
+        self._hint_target: str | None = None
         self.size_n = 0
         self._identity: tuple[Any, ...] | None = None
         self._grid_rect = QRect()
@@ -32,7 +33,9 @@ class BoardWidget(QWidget):
 
     @property
     def has_highlight(self) -> bool:
-        return any(card.highlighted or card.owner_marked for card in self.cards.values())
+        return self._hint_target is not None or any(
+            card.highlighted or card.owner_marked for card in self.cards.values()
+        )
 
     def sizeHint(self) -> QSize:
         return QSize(760, 600)
@@ -97,26 +100,38 @@ class BoardWidget(QWidget):
         self.update()
 
     def highlight_clue(self, clue: ClueView) -> None:
-        if clue.type == "COMPARE_COUNT" and len(clue.regions) == 2:
-            regions = [set(coords) for coords in clue.regions]
-            for coord, card in self.cards.items():
-                membership = tuple(index for index, region in enumerate(regions) if coord in region)
-                card.set_highlighted(bool(membership), membership)
-        else:
-            targets = set(clue.region)
-            for coord, card in self.cards.items():
-                card.set_highlighted(coord in targets)
-        self.mark_owner(clue.owner)
+        self.highlight_clues((clue,))
+
+    def highlight_clues(self, clues: tuple[ClueView, ...]) -> None:
+        targets = {coord for clue in clues for coord in clue.region}
+        owners = {clue.owner for clue in clues}
+        regions = ()
+        if len(clues) == 1 and clues[0].type == "COMPARE_COUNT" and len(clues[0].regions) == 2:
+            regions = tuple(set(coords) for coords in clues[0].regions)
+        for coord, card in self.cards.items():
+            membership = tuple(index for index, region in enumerate(regions) if coord in region)
+            card.set_highlighted(bool(membership) or coord in targets, membership)
+            card.set_owner(coord in owners)
+        self._sync_dimming()
 
     def clear_highlight(self) -> None:
+        self._hint_target = None
         for card in self.cards.values():
             card.set_highlighted(False)
             card.set_owner(False)
+            card.set_dimmed(False)
             card.clear_pulse()
 
-    def mark_owner(self, coord: str | None) -> None:
-        for identifier, card in self.cards.items():
-            card.set_owner(identifier == coord)
+    def set_hint_target(self, coord: str | None) -> None:
+        if self._hint_target != coord:
+            self._hint_target = coord
+            self._sync_dimming()
+
+    def _sync_dimming(self) -> None:
+        active = self.has_highlight
+        for coord, card in self.cards.items():
+            relevant = card.highlighted or card.owner_marked or coord == self._hint_target
+            card.set_dimmed(active and not relevant)
 
     def pulse_cell(self, coord: str) -> None:
         if coord in self.cards:

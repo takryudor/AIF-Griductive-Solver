@@ -58,11 +58,93 @@ def play_verdict(window, coord, verdict, outcome):
         window.controller.verdict_finished.disconnect(on_verdict)
 
 
+@pytest.mark.parametrize("language", ["en", "vi"])
+def test_saved_confirmation_preference_does_not_block_first_verdict_click(window, language):
+    window.settings.set("confirm_before_verdict", True)
+    window.settings.set("language", language)
+
+    play_verdict(window, "A2", "innocent", "CONTRADICTED")
+    play_verdict(window, "A2", "criminal", "ACCEPTED")
+
+
+def card_face_color(window, coord):
+    card = window.game.board.cards[coord]
+    image = card.grab().toImage()
+    return image.pixelColor(image.width() // 4, image.height() // 2)
+
+
+def test_selecting_clue_dims_only_unrelated_cards(window):
+    before = card_face_color(window, "C3")
+    target_before = card_face_color(window, "A2")
+    owner_before = card_face_color(window, "A1")
+
+    window.game.clues.activate_clue("clue_A1")
+
+    assert card_face_color(window, "C3").value() < before.value()
+    assert card_face_color(window, "A2") == target_before
+    assert card_face_color(window, "A1") == owner_before
+    window._escape()
+    assert card_face_color(window, "C3") == before
+
+
+def test_hint_dims_other_cards_and_clears_when_used(window):
+    before = card_face_color(window, "C3")
+    target_before = card_face_color(window, "A2")
+
+    window.game.toolbar.buttons["hint"].click()
+    wait_for(lambda: not window.controller.busy)
+
+    assert window.game.hint_overlay.active
+    assert card_face_color(window, "C3").value() < before.value()
+    assert card_face_color(window, "A2") == target_before
+    play_verdict(window, "A2", "criminal", "ACCEPTED")
+    assert not window.game.hint_overlay.active
+    window._escape()
+    assert card_face_color(window, "C3") == before
+
+
+def test_hint_and_step_show_both_clues_for_seed_161108617(window):
+    window._start_new(5, "161108617", "hard")
+    wait_for(lambda: not window.controller.busy)
+    assert window.controller.state.solved_count == 2
+
+    window.game.toolbar.buttons["hint"].click()
+    wait_for(lambda: not window.controller.busy)
+
+    assert len(window.game.clues.list_widget.selectedItems()) == 2
+    banner = window.game.banner.message_label.text()
+    assert ". Combine the clues at " in banner
+    assert all(coord in banner for coord in ("D5", "E3", "A5"))
+    bright = {coord for coord, card in window.game.board.cards.items() if not card._dimmed}
+    assert bright == {"E3", "A5", "D5", "A2"}
+    assert window.controller.state.solved_count == 2
+
+    window.settings.set("language", "vi")
+    QApplication.processEvents()
+    vi_banner = window.game.banner.message_label.text()
+    assert "Kết hợp manh mối ở các ô " in vi_banner
+    assert all(coord in vi_banner for coord in ("D5", "E3", "A5"))
+    assert {coord for coord, card in window.game.board.cards.items() if not card._dimmed} == {"E3", "A5", "D5", "A2"}
+    window.settings.set("language", "en")
+    QApplication.processEvents()
+
+    window.game.toolbar.buttons["step"].click()
+    wait_for(lambda: not window.controller.busy)
+    assert len(window.game.clues.list_widget.selectedItems()) == 2
+    assert window.controller.state.solved_count == 3
+    window.game.clues.activate_clue("clue-E3")
+    assert len(window.game.clues.list_widget.selectedItems()) == 1
+    window._escape()
+    assert not window.game.clues.list_widget.selectedItems()
+    assert not any(card._dimmed for card in window.game.board.cards.values())
+
+
 def test_play_again_after_auto_solve_accepts_verdict_buttons(window, monkeypatch):
     initial = window.controller.state
     window.controller.auto_timer.setInterval(1)
     window.game.toolbar.auto_button.click()
     wait_for(lambda: window.result_dialog is not None and not window.controller.busy)
+    assert not any(card._dimmed for card in window.game.board.cards.values())
     result = window.result_dialog
     finished = []
     result.finished.connect(finished.append)

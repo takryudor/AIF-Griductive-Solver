@@ -81,6 +81,7 @@ class CardWidget(QWidget):
         super().__init__(parent)
         self.cell, self.faces, self.settings, self.tier = cell, faces, settings, tier
         self.highlighted = self.owner_marked = self._hovered = False
+        self._dimmed = False
         self._interactive = True
         self.highlight_regions: tuple[int, ...] = ()
         self._flip_from: CellView | None = None
@@ -166,6 +167,11 @@ class CardWidget(QWidget):
     def set_owner(self, owner: bool) -> None:
         if self.owner_marked != owner:
             self.owner_marked = owner
+            self.update()
+
+    def set_dimmed(self, dimmed: bool) -> None:
+        if self._dimmed != dimmed:
+            self._dimmed = dimmed
             self.update()
 
     def pulse(self) -> None:
@@ -263,11 +269,15 @@ class CardWidget(QWidget):
                 background = THEME.hidden_pressed
             if self._hovered:
                 border = THEME.focus
-        self._surface.paint(painter, rect, depth=depth, fill=background,
-                            edge=THEME.card_hidden_edge, border=border)
+        edge = QColor(THEME.card_hidden_edge).darker(170) if self._dimmed else THEME.card_hidden_edge
+        self._surface.paint(painter, rect, depth=depth, fill=background, edge=edge, border=border)
         if dossier:
             self._paint_dossier_corners(painter, rect)
         self._paint_content(painter, rect, cell, foreground)
+        if self._dimmed:
+            shade = QColor(Qt.GlobalColor.black)
+            shade.setAlphaF(0.42)
+            self._surface.paint(painter, rect, fill=shade, border=shade)
         self._paint_markers(painter, rect, pulse, depth)
 
     def _paint_dossier_corners(self, painter: QPainter, rect: QRectF) -> None:

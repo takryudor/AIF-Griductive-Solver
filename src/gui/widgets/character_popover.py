@@ -1,4 +1,4 @@
-"""Window-bounded public character popup with optional inline confirmation."""
+"""Window-bounded popup for public character details and verdicts."""
 from __future__ import annotations
 from typing import Any
 from PySide6.QtCore import Qt, QPoint, QPointF, QRect, QRectF, Signal
@@ -26,7 +26,6 @@ class CharacterPopover(RaisedPanel):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.cell, self.settings = cell, settings
         self._allow_verdicts = allow_verdicts
-        self._pending: str | None = None
         self._arrow_on_left = True
         self._arrow_y = 52
         self.setObjectName("characterPopover")
@@ -132,11 +131,6 @@ class CharacterPopover(RaisedPanel):
 
     def _choose(self, verdict: str) -> None:
         if self.cell.status != "hidden" or not self._allow_verdicts:
-            return
-        if self.settings.get("confirm_before_verdict", False) and self._pending != verdict:
-            self._pending = verdict
-            self.criminal_button.setText(UI.confirm_verdict.format(verdict=UI.criminal) if verdict == "criminal" else UI.criminal)
-            self.innocent_button.setText(UI.confirm_verdict.format(verdict=UI.innocent) if verdict == "innocent" else UI.innocent)
             return
         self.verdict_requested.emit(self.cell.coord, verdict)
         self.close()
