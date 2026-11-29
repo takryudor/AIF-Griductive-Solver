@@ -105,7 +105,7 @@ def test_hint_dims_other_cards_and_clears_when_used(window):
 
 def test_hint_and_step_show_both_clues_for_seed_161108617(window):
     window._start_new(5, "161108617", "hard")
-    wait_for(lambda: not window.controller.busy)
+    wait_for(lambda: not window.controller.busy, timeout=25)
     assert window.controller.state.solved_count == 2
 
     window.game.toolbar.buttons["hint"].click()

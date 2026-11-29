@@ -617,7 +617,7 @@ class MainWindow(QMainWindow):
         if self._shortcuts_dialog is not None:
             self._shortcuts_dialog.close()
         box = QMessageBox(self)
-        box.setWindowTitle(UI.shortcuts)
+        QDialog.setWindowTitle(box, UI.shortcuts)
         box.setText(UI.shortcuts_text)
         box.setModal(True)
         self._shortcuts_dialog = box
@@ -786,7 +786,7 @@ class MainWindow(QMainWindow):
             old.deleteLater()
             layout.itemAt(1).widget().setText(UI.resume)
         if self._shortcuts_dialog is not None:
-            self._shortcuts_dialog.setWindowTitle(UI.shortcuts)
+            QDialog.setWindowTitle(self._shortcuts_dialog, UI.shortcuts)
             self._shortcuts_dialog.setText(UI.shortcuts_text)
         self.statusBar().showMessage(UI.ready)
 
