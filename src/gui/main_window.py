@@ -378,7 +378,12 @@ class MainWindow(QMainWindow):
         if kind == "verdict" and isinstance(payload, VerdictResult):
             self.game.banner.show_status(payload.outcome, UI.verdict_message(payload))
         elif kind == "hint" and isinstance(payload, HintResult):
-            self.game.banner.show_status("INFO", UI.hint_message(payload))
+            message = UI.hint_message(payload)
+            clues = self.game.supporting_clues(tuple(payload.support))
+            if len(clues) > 1:
+                separator = " " if message.endswith((".", "!", "?")) else ". "
+                message += separator + UI.combine_clues.format(owners=", ".join(clue.owner for clue in clues))
+            self.game.banner.show_status("INFO", message)
         elif kind == "terminal" and isinstance(payload, str):
             self.game.banner.show_status(payload, UI.solved_message if payload == "SOLVED" else UI.inconsistent_message)
         elif kind == "no_progress":
@@ -401,18 +406,12 @@ class MainWindow(QMainWindow):
             self.game.board.shake_cell(result.coord)
 
     def _hint_received(self, hint: HintResult) -> None:
-        self._clue_used(hint.clue_id or "", hint.coord or "")
-        self.game.show_hint_connector(hint.clue_id, hint.coord)
+        support = tuple(hint.support) or ((hint.clue_id,) if hint.clue_id else ())
+        self.game.show_hint_connector(support, hint.coord)
         self._set_banner("hint", hint)
 
-    def _clue_used(self, clue_id: str, coord: str) -> None:
-        state = self.controller.state
-        if state is not None:
-            clue = next((c for c in state.revealed_clues if c.id == clue_id), None)
-            if clue is not None:
-                self.game.select_clue(clue)
-        if coord:
-            self.game.board.pulse_cell(coord)
+    def _clue_used(self, clue_ids: tuple[str, ...], coord: str) -> None:
+        self.game.select_support(clue_ids, coord)
 
     def _hint(self) -> None:
         if self.pause_open:
@@ -487,6 +486,8 @@ class MainWindow(QMainWindow):
             self._toggle_pause()
 
     def _terminal(self, outcome: str) -> None:
+        if outcome == "SOLVED":
+            self.game.clear_highlight()
         self._set_banner("terminal", outcome)
         self.game.trace.record(f"{outcome} | {self.game.banner.message_label.text()}")
         if outcome != "SOLVED":
@@ -739,7 +740,8 @@ class MainWindow(QMainWindow):
         self._stop_fade()
         self.game.board.cancel_animations()
         trace = self.game.trace.entries
-        selected = self.game.clues.selected_id
+        selected = self.game.clues.selected_ids
+        hint_target = self.game.board._hint_target
         draft_seed = self.select.seed.text()
         try:
             self.settings.changed.disconnect(self.settings_page.panel._load)
@@ -757,8 +759,8 @@ class MainWindow(QMainWindow):
         if state is not None:
             self.game.render_state(state)
             self.home.set_continue(state.terminal is None)
-            if selected:
-                self.game.clues.activate_clue(selected)
+            if selected or hint_target:
+                self.game.select_support(selected, hint_target)
         self._render_banner()
         self.game.toolbar.update_stats(self.controller.stats.snapshot())
         self.game.set_busy(self.controller.busy)

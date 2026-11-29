@@ -42,7 +42,7 @@ class GameController(QObject):
     state_changed = Signal(object)
     verdict_finished = Signal(object)
     hint_received = Signal(object)
-    clue_used = Signal(str, str)
+    clue_used = Signal(object, str)
     trace_line = Signal(str)
     error_occurred = Signal(str)
     busy_changed = Signal(bool)
@@ -249,7 +249,7 @@ class GameController(QObject):
                 return
             value: StepResult = reply.value
             if value.support:
-                self.clue_used.emit(value.support[0], value.coord)
+                self.clue_used.emit(tuple(value.support), value.coord)
             outcome = "INCONSISTENT" if reply.state.terminal == "INCONSISTENT" else "ACCEPTED"
             self._verdict(VerdictResult(
                 outcome, value.coord, value.trace_line, value.newly_revealed,

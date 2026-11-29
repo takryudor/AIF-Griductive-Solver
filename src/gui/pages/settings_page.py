@@ -58,7 +58,6 @@ class SettingsPanel(QWidget):
         self._check("reduced_motion", UI.reduced_motion)
         self._check("retro_effect", UI.retro_effect)
         self._check("tooltips", UI.tooltips)
-        self._check("confirm_before_verdict", UI.confirm_before)
         self._check("presentation_default", UI.presentation_default)
         self.form.addRow(editorial_rule())
         self.form.addRow(make_label(UI.puzzle_defaults, "eyebrow"))

@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal, QSize
+from PySide6.QtCore import QEvent, QItemSelectionModel, QObject, Qt, QTimer, Signal, QSize
 from PySide6.QtGui import QColor, QResizeEvent
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QVBoxLayout, QWidget)
@@ -61,7 +61,7 @@ class CluePanel(QFrame):
         self.setObjectName("cluePanel")
         self._clues: dict[str, ClueView] = {}
         self._items: dict[str, QListWidgetItem] = {}
-        self.selected_id: str | None = None
+        self.selected_ids: tuple[str, ...] = ()
         self._tooltips = True
         self._settings = settings
         self._flash_timer = QTimer(self)
@@ -84,7 +84,7 @@ class CluePanel(QFrame):
         self.list_widget.setFrameShape(QFrame.Shape.NoFrame)
         self.list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list_widget.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self.list_widget.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.list_widget.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list_widget.viewport().installEventFilter(self)
         self.list_widget.itemClicked.connect(self._item_activated)
         self.list_widget.itemActivated.connect(self._item_activated)
@@ -127,7 +127,7 @@ class CluePanel(QFrame):
         if not force and list(self._clues.values()) == clues:
             return
         new_ids = {clue.id for clue in clues} - set(self._clues)
-        previous = self.selected_id
+        previous = self.selected_ids
         self.list_widget.clear()
         self._clues = {clue.id: clue for clue in clues}
         self._items.clear()
@@ -140,13 +140,12 @@ class CluePanel(QFrame):
             self._items[clue.id] = item
         self._sync_empty_state(len(clues))
         self._resize_rows()
-        self.selected_id = previous if previous in self._clues else None
-        if self.selected_id:
-            self.list_widget.setCurrentItem(self._items[self.selected_id])
+        self.select_clues(previous)
         self._flash_timer.stop()
         if new_ids:
             latest = next(clue.id for clue in reversed(clues) if clue.id in new_ids)
-            self.list_widget.scrollToItem(self._items[latest])
+            if not self.selected_ids:
+                self.list_widget.scrollToItem(self._items[latest])
             duration = motion_duration(self._settings, NORMAL_MS)
             if duration:
                 self._items[latest].setBackground(QColor(THEME.surface_raised))
@@ -168,33 +167,36 @@ class CluePanel(QFrame):
     def activate_clue(self, clue_id: str) -> None:
         if clue_id not in self._clues:
             return
-        if clue_id == self.selected_id:
+        if self.selected_ids == (clue_id,):
             self.clear_selection()
             self.cleared.emit()
         else:
             self.select_clue(clue_id)
             self.clue_selected.emit(self._clues[clue_id])
 
-    def select_clue(self, clue_id: str | None) -> None:
-        self.selected_id = clue_id if clue_id in self._clues else None
-        if self.selected_id:
-            item = self._items[self.selected_id]
-            self.list_widget.setCurrentItem(item)
-            self.list_widget.scrollToItem(item)
-        else:
-            self.list_widget.clearSelection()
+    def select_clue(self, clue_id: str) -> None:
+        self.select_clues((clue_id,))
 
-    def clear_selection(self) -> None:
-        self.selected_id = None
+    def select_clues(self, clue_ids: tuple[str, ...]) -> None:
+        self.selected_ids = tuple(dict.fromkeys(cid for cid in clue_ids if cid in self._items))
         self.list_widget.clearSelection()
         self.list_widget.setCurrentRow(-1)
+        if self.selected_ids:
+            first = min((self._items[cid] for cid in self.selected_ids), key=self.list_widget.row)
+            self.list_widget.setCurrentItem(first, QItemSelectionModel.SelectionFlag.NoUpdate)
+            for clue_id in self.selected_ids:
+                self._items[clue_id].setSelected(True)
+            self.list_widget.scrollToItem(first)
+
+    def clear_selection(self) -> None:
+        self.select_clues(())
 
     def apply_settings(self, tooltips: bool) -> None:
         self._tooltips = tooltips
         self._flash_timer.stop()
         self._clear_flash()
         for clue_id, item in self._items.items():
-            item.setToolTip(self._clues[clue_id].text if tooltips else "")
+            item.setToolTip(clue_text(self._clues[clue_id]) if tooltips else "")
 
     def update_theme(self) -> None:
         """Refresh inline region legends for the active palette."""
