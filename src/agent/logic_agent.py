@@ -85,9 +85,9 @@ class LogicAgent:
         kb = self._knowledge()
         if self._solve(kb, label="KB consistency").status == "UNSAT":
             return "INCONSISTENT"
-        if self._solve(kb, -variable, f"{coord}=CRIMINAL").status == "UNSAT":
+        if self._solve(kb, -variable, f"{coord}=INNOCENT").status == "UNSAT":
             return "CRIMINAL"
-        if self._solve(kb, variable, f"{coord}=INNOCENT").status == "UNSAT":
+        if self._solve(kb, variable, f"{coord}=CRIMINAL").status == "UNSAT":
             return "INNOCENT"
         return "UNKNOWN"
 
@@ -103,9 +103,9 @@ class LogicAgent:
             if cell["is_revealed"]:
                 continue
             variable = self.vars.get_var(cell["coord"])
-            if self._solve(kb, -variable, f"{cell['coord']}=CRIMINAL").status == "UNSAT":
+            if self._solve(kb, -variable, f"{cell['coord']}=INNOCENT").status == "UNSAT":
                 return cell["coord"], "CRIMINAL"
-            if self._solve(kb, variable, f"{cell['coord']}=INNOCENT").status == "UNSAT":
+            if self._solve(kb, variable, f"{cell['coord']}=CRIMINAL").status == "UNSAT":
                 return cell["coord"], "INNOCENT"
         return None
 

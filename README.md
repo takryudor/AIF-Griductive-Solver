@@ -25,7 +25,7 @@ Hệ thống giải tự động trò chơi suy luận logic dạng lưới **Gr
 - **6 Manh mối cốt lõi (Core Clues):** `FACT`, `SAME`, `DIFFERENT`, `EXACTLY`, `AT_LEAST`, `AT_MOST` trên 4 loại vùng (`ROW`, `COL`, `NEIGHBORS`, `EXPLICIT`).
 - **3 Manh mối mở rộng (Extensions):**
   - `PARITY`: Ràng buộc tính chẵn/lẻ số tội phạm trong một vùng.
-  - `COMPARE_COUNT`: So sánh số lượng tội phạm giữa hai vùng (`>`, `<`, `=`, `>=`, `<=`).
+  - `COMPARE_COUNT`: So sánh số lượng tội phạm giữa hai vùng (`>`, `<`, `=`).
   - `COMPOUND`: Manh mối phức hợp bằng mã hóa Tseitin với 6 toán tử (`NOT`, `AND`, `OR`, `XOR`, `IMPLIES`, `IFF`, độ sâu lồng tối đa 2).
 - **Custom DPLL SAT Solver:** Hỗ trợ hai chiến lược chọn biến `default` (tất định theo thứ tự biến) và `dlis` (Dynamic Largest Individual Sum), ghi nhận đầy đủ `decisions`, `propagations`, `backtracks`, `runtime`.
 - **Desktop GUI (PySide6):** Giao diện tương tác trực quan, hỗ trợ chuyển đổi trực tiếp **English / Tiếng Việt**, highlight vùng manh mối, gợi ý (`Hint`), giải tự động từng bước (`Auto Solve`), và nhật ký suy luận (`Trace Log`).

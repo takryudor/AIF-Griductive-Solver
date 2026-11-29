@@ -101,6 +101,7 @@ Clue parameters follow the [shared puzzle schema](../../docs/context/puzzle_sche
 | EXACTLY / AT_LEAST / AT_MOST | integer `count`, `region_type`, `region_value` |
 | PARITY | `region_type`, `region_value`, `parity` |
 | COMPARE_COUNT | `region_1`, `op`, `region_2` |
+| COMPOUND | `op` (`NOT`/`AND`/`OR`/`XOR`/`IMPLIES`/`IFF`), `clues` (max nesting depth 2) |
 
 Regions are `ROW` (1-based row), `COL` (column letter), `NEIGHBORS` (center
 coordinate, eight surrounding cells excluding the center), or `EXPLICIT`
@@ -322,8 +323,8 @@ mkdir -p /tmp/griductive-menu
 ```
 
 The GUI tests exercise contrast, pixel-bounded card animation and minimum-window
-layout using PySide6 offscreen. The smoke tool solves all 27 official puzzles
-outside the edge-case folder, including four `COMPOUND` fixtures. A compound
+layout using PySide6 offscreen. The smoke tool solves all 33 official puzzles
+outside the edge-case folder (35 fixtures total), including `COMPOUND` fixtures. A compound
 clue highlights the union of the cells referenced by its child clues. The
 suite also covers verdicts, Hint, Auto Solve, Restart, invalid loads, custom
 games and region highlighting.

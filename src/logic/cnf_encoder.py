@@ -2,9 +2,10 @@
 
 Phase 1: Hỗ trợ mã hóa tự động 6 mẫu manh mối cốt lõi (FACT, SAME, DIFFERENT,
 EXACTLY, AT_LEAST, AT_MOST) sang dạng chuẩn hội CNF (DIMACS).
-Phase 2: Bổ sung 2 manh mối mở rộng (PARITY qua chuỗi Tseitin XOR,
-COMPARE_COUNT qua mạng ngưỡng đơn phân) kèm kiểm tra giới hạn vùng và cơ chế
-báo cáo số biến, số mệnh đề.
+Phase 2–3: Bổ sung 3 manh mối mở rộng (PARITY qua chuỗi Tseitin XOR,
+COMPARE_COUNT qua mạng ngưỡng đơn phân, COMPOUND qua Tseitin reification với
+6 toán tử NOT/AND/OR/XOR/IMPLIES/IFF và độ sâu lồng tối đa 2) kèm kiểm tra
+giới hạn vùng và cơ chế báo cáo số biến, số mệnh đề.
 """
 
 from __future__ import annotations

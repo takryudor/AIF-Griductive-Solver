@@ -127,7 +127,13 @@ class AgentBackend:
     def hint(self) -> HintResult:
         if self._inconsistent:
             return HintResult(None, None, "INCONSISTENT")
-        result = self._agent().hint()
+        try:
+            result = self._agent().hint()
+        except ValueError as exc:
+            if str(exc) == "INCONSISTENT public knowledge":
+                self._inconsistent = True
+                return HintResult(None, None, "INCONSISTENT")
+            raise
         if result["coord"] is None:
             return HintResult(None, None, result["status"])
         visible = self.get_public_state().revealed_clues
@@ -138,7 +144,13 @@ class AgentBackend:
         """Return the reveal even when its snapshot ends the game as INCONSISTENT."""
         if self._inconsistent:
             return None
-        result = self._agent().step()
+        try:
+            result = self._agent().step()
+        except ValueError as exc:
+            if str(exc) == "INCONSISTENT public knowledge":
+                self._inconsistent = True
+                return None
+            raise
         if result["status"] != "PROVED":
             return None
         coord = result["coord"]

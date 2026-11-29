@@ -41,6 +41,7 @@ class DeductionTraceLogger:
         return "\n".join(
             f"{step['step']}. {step['coord']} → {step['verdict']} "
             f"(clues: {', '.join(step['support']) or 'known verdicts'}; "
-            f"SAT queries: {len(step['queries'])})"
+            f"SAT queries: {len(step['queries'])}; "
+            f"revealed: {step['revealed_clue']['id'] if step['revealed_clue'] else 'none'})"
             for step in self.steps
         )
