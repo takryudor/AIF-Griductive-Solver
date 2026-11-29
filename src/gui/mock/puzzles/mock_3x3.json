@@ -1,0 +1,177 @@
+{
+  "puzzle_id": "Mock 3x3 · Easy · Seed 42",
+  "size": 3,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Alven",
+      "role": "Architect",
+      "face": "face_02",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "ch-A2",
+        "type": "EXACTLY",
+        "params": {
+          "count": 2,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "A2"
+          ]
+        },
+        "description": "Exactly 2 criminals in A1, A2."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Briela",
+      "role": "Electrician",
+      "face": "face_15",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "own-B1",
+        "type": "FACT",
+        "params": {
+          "target": "B1",
+          "status": "CRIMINAL"
+        },
+        "description": "B1 is criminal."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Gavren",
+      "role": "Sculptor",
+      "face": "face_41",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "own-C1",
+        "type": "FACT",
+        "params": {
+          "target": "C1",
+          "status": "CRIMINAL"
+        },
+        "description": "C1 is criminal."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "Avren",
+      "role": "Clockmaker",
+      "face": "face_08",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-B2",
+        "type": "AT_LEAST",
+        "params": {
+          "count": 2,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "B2"
+          ]
+        },
+        "description": "At least 2 criminals in A1, B2."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Brylen",
+      "role": "Engineer",
+      "face": "face_16",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-C2",
+        "type": "FACT",
+        "params": {
+          "target": "C2",
+          "status": "CRIMINAL"
+        },
+        "description": "C2 is criminal."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Jemori",
+      "role": "Translator",
+      "face": "face_48",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-A3",
+        "type": "AT_MOST",
+        "params": {
+          "count": 1,
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A1",
+            "A3"
+          ]
+        },
+        "description": "At most 1 criminal in A1, A3."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "Belia",
+      "role": "Composer",
+      "face": "face_09",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-B3",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "A1",
+            "B3"
+          ]
+        },
+        "description": "A1 and B3 have the same status."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Calira",
+      "role": "Florist",
+      "face": "face_18",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "ch-C3",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": [
+            "A3",
+            "C3"
+          ]
+        },
+        "description": "A3 and C3 have different statuses."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Mavren",
+      "role": "Writer",
+      "face": "face_53",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "own-C3",
+        "type": "FACT",
+        "params": {
+          "target": "C3",
+          "status": "CRIMINAL"
+        },
+        "description": "C3 is criminal."
+      }
+    }
+  ],
+  "seed": 42,
+  "difficulty": "easy"
+}

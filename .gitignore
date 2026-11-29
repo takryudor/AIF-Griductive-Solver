@@ -218,3 +218,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Griductive GUI development and runtime output
+*.pyc
+.venv/
+.idea/
+.vscode/
+screenshots/
+logs/
+.DS_Store
+
+# Local course specification copied from the surrounding workspace
+docs/Game Specs.pdf
+
+# Generated benchmark tables, manifests and plots
+/reports/benchmark/
+
+# Local AI planning notes
+docs/superpowers/

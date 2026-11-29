@@ -1,0 +1,536 @@
+{
+  "puzzle_id": "puzzle_ext_compound_hard_5x5_01",
+  "size": 5,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Alice",
+      "role": "Doctor",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_A1",
+        "type": "COMPOUND",
+        "params": {
+          "op": "IFF",
+          "clues": [
+            {
+              "type": "DIFFERENT",
+              "params": {
+                "targets": [
+                  "C3",
+                  "D3"
+                ]
+              }
+            },
+            {
+              "type": "EXACTLY",
+              "params": {
+                "region_type": "EXPLICIT",
+                "region_value": [
+                  "B3",
+                  "C3",
+                  "C4"
+                ],
+                "count": 1
+              }
+            }
+          ]
+        },
+        "description": "C3 và D3 có thân phận khác nhau khi và chỉ khi các ô B3, C3, C4 có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Bob",
+      "role": "Teacher",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B1",
+        "type": "PARITY",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "B2",
+          "parity": "EVEN"
+        },
+        "description": "Trong các ô láng giềng của B2 có số Tội phạm chẵn."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Carol",
+      "role": "Architect",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C1",
+        "type": "PARITY",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "B1",
+            "D1",
+            "A2",
+            "C2",
+            "E2",
+            "B3",
+            "D3"
+          ],
+          "parity": "EVEN"
+        },
+        "description": "Trong các ô B1, D1, A2, C2, E2, B3, D3 có số Tội phạm chẵn."
+      }
+    },
+    {
+      "coord": "D1",
+      "name": "Daniel",
+      "role": "Lawyer",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D1",
+        "type": "PARITY",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "A4",
+          "parity": "ODD"
+        },
+        "description": "Trong các ô láng giềng của A4 có số Tội phạm lẻ."
+      }
+    },
+    {
+      "coord": "E1",
+      "name": "Emma",
+      "role": "Nurse",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_E1",
+        "type": "AT_MOST",
+        "params": {
+          "region_type": "ROW",
+          "region_value": 2,
+          "count": 1
+        },
+        "description": "Hàng 2 có nhiều nhất 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "Frank",
+      "role": "Engineer",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A2",
+        "type": "PARITY",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "A2",
+          "parity": "ODD"
+        },
+        "description": "Trong các ô láng giềng của A2 có số Tội phạm lẻ."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Grace",
+      "role": "Artist",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B2",
+        "type": "PARITY",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "B5",
+            "C5",
+            "D5",
+            "E5"
+          ],
+          "parity": "ODD"
+        },
+        "description": "Trong các ô B5, C5, D5, E5 có số Tội phạm lẻ."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Henry",
+      "role": "Pilot",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C2",
+        "type": "PARITY",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A2",
+            "B2",
+            "A3",
+            "B3",
+            "A4",
+            "B4"
+          ],
+          "parity": "EVEN"
+        },
+        "description": "Trong các ô A2, B2, A3, B3, A4, B4 có số Tội phạm chẵn."
+      }
+    },
+    {
+      "coord": "D2",
+      "name": "Iris",
+      "role": "Writer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D2",
+        "type": "AT_MOST",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "D2",
+            "E2",
+            "D3",
+            "E3",
+            "D4",
+            "E4"
+          ],
+          "count": 2
+        },
+        "description": "Các ô D2, E2, D3, E3, D4, E4 có nhiều nhất 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "E2",
+      "name": "Jack",
+      "role": "Chef",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_E2",
+        "type": "PARITY",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "B2",
+            "A3",
+            "B3"
+          ],
+          "parity": "ODD"
+        },
+        "description": "Trong các ô B2, A3, B3 có số Tội phạm lẻ."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "Kate",
+      "role": "Scientist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A3",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "E4",
+            "B5"
+          ]
+        },
+        "description": "E4 và B5 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Liam",
+      "role": "Musician",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B3",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": [
+            "E1",
+            "D3"
+          ]
+        },
+        "description": "E1 và D3 có thân phận khác nhau."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Maya",
+      "role": "Librarian",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C3",
+        "type": "COMPARE_COUNT",
+        "params": {
+          "region_1": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "A3",
+              "B3",
+              "A4"
+            ]
+          },
+          "op": "=",
+          "region_2": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "D3",
+              "E3",
+              "D4"
+            ]
+          }
+        },
+        "description": "Số Tội phạm trong các ô A3, B3, A4 bằng số Tội phạm trong các ô D3, E3, D4."
+      }
+    },
+    {
+      "coord": "D3",
+      "name": "Noah",
+      "role": "Detective",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D3",
+        "type": "EXACTLY",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "E2",
+          "count": 2
+        },
+        "description": "Các ô láng giềng của E2 có đúng 2 Tội phạm."
+      }
+    },
+    {
+      "coord": "E3",
+      "name": "Olivia",
+      "role": "Merchant",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_E3",
+        "type": "FACT",
+        "params": {
+          "target": "A1",
+          "status": "CRIMINAL"
+        },
+        "description": "A1 là Tội phạm."
+      }
+    },
+    {
+      "coord": "A4",
+      "name": "Paul",
+      "role": "Gardener",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A4",
+        "type": "PARITY",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C4",
+            "B5",
+            "C5"
+          ],
+          "parity": "EVEN"
+        },
+        "description": "Trong các ô C4, B5, C5 có số Tội phạm chẵn."
+      }
+    },
+    {
+      "coord": "B4",
+      "name": "Quinn",
+      "role": "Journalist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B4",
+        "type": "AT_LEAST",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "B4",
+          "count": 4
+        },
+        "description": "Các ô láng giềng của B4 có ít nhất 4 Tội phạm."
+      }
+    },
+    {
+      "coord": "C4",
+      "name": "Rose",
+      "role": "Baker",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C4",
+        "type": "EXACTLY",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "A3",
+            "B3",
+            "C3"
+          ],
+          "count": 1
+        },
+        "description": "Các ô A3, B3, C3 có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "D4",
+      "name": "Sam",
+      "role": "Historian",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_D4",
+        "type": "COMPARE_COUNT",
+        "params": {
+          "region_1": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "B3",
+              "B4",
+              "C4"
+            ]
+          },
+          "op": ">",
+          "region_2": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "B3",
+              "C3",
+              "D3",
+              "E3"
+            ]
+          }
+        },
+        "description": "Số Tội phạm trong các ô B3, B4, C4 nhiều hơn số Tội phạm trong các ô B3, C3, D3, E3."
+      }
+    },
+    {
+      "coord": "E4",
+      "name": "Tara",
+      "role": "Pharmacist",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_E4",
+        "type": "PARITY",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "C3",
+            "B3",
+            "D3",
+            "C2",
+            "C4"
+          ],
+          "parity": "EVEN"
+        },
+        "description": "Trong các ô C3, B3, D3, C2, C4 có số Tội phạm chẵn."
+      }
+    },
+    {
+      "coord": "A5",
+      "name": "Uma",
+      "role": "Translator",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A5",
+        "type": "PARITY",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "C4",
+          "parity": "EVEN"
+        },
+        "description": "Trong các ô láng giềng của C4 có số Tội phạm chẵn."
+      }
+    },
+    {
+      "coord": "B5",
+      "name": "Victor",
+      "role": "Sailor",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B5",
+        "type": "PARITY",
+        "params": {
+          "region_type": "NEIGHBORS",
+          "region_value": "D2",
+          "parity": "EVEN"
+        },
+        "description": "Trong các ô láng giềng của D2 có số Tội phạm chẵn."
+      }
+    },
+    {
+      "coord": "C5",
+      "name": "Wendy",
+      "role": "Photographer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C5",
+        "type": "EXACTLY",
+        "params": {
+          "region_type": "COL",
+          "region_value": "E",
+          "count": 1
+        },
+        "description": "Cột E có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "D5",
+      "name": "Xavier",
+      "role": "Dentist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_D5",
+        "type": "PARITY",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "E2",
+            "D3",
+            "E3"
+          ],
+          "parity": "ODD"
+        },
+        "description": "Trong các ô E2, D3, E3 có số Tội phạm lẻ."
+      }
+    },
+    {
+      "coord": "E5",
+      "name": "Zoe",
+      "role": "Biologist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_E5",
+        "type": "PARITY",
+        "params": {
+          "region_type": "EXPLICIT",
+          "region_value": [
+            "B2",
+            "D2",
+            "B3",
+            "D3"
+          ],
+          "parity": "EVEN"
+        },
+        "description": "Trong các ô B2, D2, B3, D3 có số Tội phạm chẵn."
+      }
+    }
+  ]
+}

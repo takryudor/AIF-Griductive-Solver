@@ -1,0 +1,145 @@
+{
+  "puzzle_id": "puzzle_edge_inconsistent",
+  "size": 3,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Alice",
+      "role": "Doctor",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_A1",
+        "type": "FACT",
+        "params": {
+          "target": "B1",
+          "status": "INNOCENT"
+        },
+        "description": "B1 là Vô tội."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Bob",
+      "role": "Lawyer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_B1",
+        "type": "FACT",
+        "params": {
+          "target": "B1",
+          "status": "CRIMINAL"
+        },
+        "description": "B1 là Tội phạm."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Charlie",
+      "role": "Chef",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C1",
+        "type": "EXACTLY",
+        "params": {
+          "count": 1,
+          "region_type": "ROW",
+          "region_value": 1
+        },
+        "description": "Hàng 1 có đúng 1 Tội phạm."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "Diana",
+      "role": "Nurse",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A2",
+        "type": "SAME",
+        "params": {
+          "targets": ["A2", "A3"]
+        },
+        "description": "A2 và A3 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Edward",
+      "role": "Teacher",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B2",
+        "type": "SAME",
+        "params": {
+          "targets": ["B2", "C2"]
+        },
+        "description": "B2 và C2 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Fiona",
+      "role": "Artist",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C2",
+        "type": "SAME",
+        "params": {
+          "targets": ["C2", "C3"]
+        },
+        "description": "C2 và C3 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "George",
+      "role": "Pilot",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A3",
+        "type": "SAME",
+        "params": {
+          "targets": ["A3", "A1"]
+        },
+        "description": "A3 và A1 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Hannah",
+      "role": "Writer",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B3",
+        "type": "SAME",
+        "params": {
+          "targets": ["B3", "B1"]
+        },
+        "description": "B3 và B1 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Ian",
+      "role": "Musician",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C3",
+        "type": "SAME",
+        "params": {
+          "targets": ["C3", "C1"]
+        },
+        "description": "C3 và C1 có cùng thân phận."
+      }
+    }
+  ]
+}

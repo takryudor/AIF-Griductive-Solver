@@ -1,0 +1,217 @@
+{
+  "puzzle_id": "puzzle_ext_compare_3x3_01",
+  "size": 3,
+  "cells": [
+    {
+      "coord": "A1",
+      "name": "Alice",
+      "role": "Doctor",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": true,
+      "clue": {
+        "id": "clue_A1",
+        "type": "COMPARE_COUNT",
+        "params": {
+          "region_1": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "A1"
+            ]
+          },
+          "op": ">",
+          "region_2": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "B1"
+            ]
+          }
+        },
+        "description": "Số Tội phạm trong các ô A1 nhiều hơn số Tội phạm trong các ô B1."
+      }
+    },
+    {
+      "coord": "B1",
+      "name": "Bob",
+      "role": "Teacher",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B1",
+        "type": "COMPARE_COUNT",
+        "params": {
+          "region_1": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "C1",
+              "B1"
+            ]
+          },
+          "op": "=",
+          "region_2": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "A1",
+              "B1"
+            ]
+          }
+        },
+        "description": "Số Tội phạm trong các ô C1, B1 bằng số Tội phạm trong các ô A1, B1."
+      }
+    },
+    {
+      "coord": "C1",
+      "name": "Carol",
+      "role": "Architect",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C1",
+        "type": "COMPARE_COUNT",
+        "params": {
+          "region_1": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "A2"
+            ]
+          },
+          "op": "<",
+          "region_2": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "C1"
+            ]
+          }
+        },
+        "description": "Số Tội phạm trong các ô A2 ít hơn số Tội phạm trong các ô C1."
+      }
+    },
+    {
+      "coord": "A2",
+      "name": "Daniel",
+      "role": "Lawyer",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A2",
+        "type": "SAME",
+        "params": {
+          "targets": [
+            "B2",
+            "A1"
+          ]
+        },
+        "description": "B2 và A1 có cùng thân phận."
+      }
+    },
+    {
+      "coord": "B2",
+      "name": "Emma",
+      "role": "Nurse",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B2",
+        "type": "COMPARE_COUNT",
+        "params": {
+          "region_1": {
+            "region_type": "ROW",
+            "region_value": 2
+          },
+          "op": "=",
+          "region_2": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "B2"
+            ]
+          }
+        },
+        "description": "Số Tội phạm trong hàng 2 bằng số Tội phạm trong các ô B2."
+      }
+    },
+    {
+      "coord": "C2",
+      "name": "Frank",
+      "role": "Engineer",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C2",
+        "type": "DIFFERENT",
+        "params": {
+          "targets": [
+            "C2",
+            "A3"
+          ]
+        },
+        "description": "C2 và A3 có thân phận khác nhau."
+      }
+    },
+    {
+      "coord": "A3",
+      "name": "Grace",
+      "role": "Artist",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_A3",
+        "type": "COMPARE_COUNT",
+        "params": {
+          "region_1": {
+            "region_type": "COL",
+            "region_value": "B"
+          },
+          "op": "<",
+          "region_2": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "A1",
+              "A3"
+            ]
+          }
+        },
+        "description": "Số Tội phạm trong cột B ít hơn số Tội phạm trong các ô A1, A3."
+      }
+    },
+    {
+      "coord": "B3",
+      "name": "Henry",
+      "role": "Pilot",
+      "secret_role": "INNOCENT",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_B3",
+        "type": "COMPARE_COUNT",
+        "params": {
+          "region_1": {
+            "region_type": "COL",
+            "region_value": "C"
+          },
+          "op": ">",
+          "region_2": {
+            "region_type": "EXPLICIT",
+            "region_value": [
+              "A3"
+            ]
+          }
+        },
+        "description": "Số Tội phạm trong cột C nhiều hơn số Tội phạm trong các ô A3."
+      }
+    },
+    {
+      "coord": "C3",
+      "name": "Iris",
+      "role": "Writer",
+      "secret_role": "CRIMINAL",
+      "is_revealed_initially": false,
+      "clue": {
+        "id": "clue_C3",
+        "type": "FACT",
+        "params": {
+          "target": "A1",
+          "status": "CRIMINAL"
+        },
+        "description": "A1 là Tội phạm."
+      }
+    }
+  ]
+}
